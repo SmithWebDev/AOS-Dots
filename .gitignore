@@ -1,0 +1,3 @@
+# Local/machine-specific settings. Never commit real secrets.
+*/.zshrc.local
+.zshrc.local

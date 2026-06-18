@@ -1,0 +1,10 @@
+# Local Zsh Configuration
+# This file is for machine-specific settings such as API keys.
+# It should NOT be committed to version control.
+# Keep it readable only by your user: chmod 600 ~/.zshrc.local
+#
+# Copy this file to ~/.zshrc.local and fill in your real values.
+
+# Anthropic / Ollama credentials
+export ANTHROPIC_BASE_URL="https://ollama.com"
+export ANTHROPIC_API_KEY="YOUR_KEY_HERE"
