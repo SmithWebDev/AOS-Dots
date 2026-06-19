@@ -34,7 +34,11 @@ The script detects the OS, installs dependencies, and symlinks the correct files
 - **macOS**: uses Homebrew
 - **Linux**: prefers Linuxbrew if installed, otherwise falls back to `pacman`
 - Already-installed items are skipped
-- Installs: `zsh`, `neovim`, `fzf`, `powerlevel10k` (macOS) or `zsh-theme-powerlevel10k` (Linux fallback), `zsh-syntax-highlighting`, `zsh-autosuggestions`, `zsh-history-substring-search`
+- Installs:
+  - `zsh`, `neovim`, `fzf`, `mise`, `gh`
+  - `powerlevel10k` (macOS) or `zsh-theme-powerlevel10k` (Linux fallback)
+  - `zsh-syntax-highlighting`, `zsh-autosuggestions`, `zsh-history-substring-search`, `zsh-vi-mode`
+  - `zsh-fzf-history-search` (cloned into `$ZSH_CUSTOM/plugins/zsh-fzf-history-search`)
 
 ## Neovim / LazyVim
 

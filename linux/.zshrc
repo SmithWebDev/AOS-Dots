@@ -19,8 +19,11 @@ export PATH="/usr/local/opt/postgresql@15/bin:$PATH"
 export LDFLAGS='-L/usr/local/opt/postgresql@15/lib'
 export CPPFLAGS='-I/usr/local/opt/postgresql@15/include'
 
-# Mise (formerly rtx)
-eval "$(/home/$USER/.local/bin/mise activate zsh)"
+# Mise (formerly rtx). Installed via Homebrew in this setup, so rely on PATH
+# rather than a hard-coded ~/.local/bin path.
+if command -v mise &>/dev/null; then
+  eval "$(mise activate zsh)"
+fi
 
 # Bun
 export BUN_INSTALL="$HOME/.bun"
@@ -57,14 +60,34 @@ plugins=(
   elixir
   git
   fzf
-  zsh-autosuggestions
-  zsh-fzf-history-search
-  zsh-history-substring-search
-  zsh-vi-mode
   extract
 )
 
 source $ZSH/oh-my-zsh.sh
+
+# External plugins. Determine whether Linuxbrew or pacman provided them.
+if command -v brew &>/dev/null; then
+  ZSH_PLUGIN_BASE="$(brew --prefix)/share"
+  ZSH_VI_MODE="$(brew --prefix)/opt/zsh-vi-mode/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh"
+else
+  ZSH_PLUGIN_BASE="/usr/share/zsh/plugins"
+  ZSH_VI_MODE=""
+fi
+
+# Guarded with [ -f ... ] so they fail silently if a package is missing.
+[ -f "$ZSH_PLUGIN_BASE/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ] && \
+  source "$ZSH_PLUGIN_BASE/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+
+[ -f "$ZSH_PLUGIN_BASE/zsh-autosuggestions/zsh-autosuggestions.zsh" ] && \
+  source "$ZSH_PLUGIN_BASE/zsh-autosuggestions/zsh-autosuggestions.zsh"
+
+[ -f "$ZSH_PLUGIN_BASE/zsh-history-substring-search/zsh-history-substring-search.zsh" ] && \
+  source "$ZSH_PLUGIN_BASE/zsh-history-substring-search/zsh-history-substring-search.zsh"
+
+[ -f "$ZSH_VI_MODE" ] && source "$ZSH_VI_MODE"
+
+[ -f "$ZSH_CUSTOM/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh" ] && \
+  source "$ZSH_CUSTOM/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh"
 
 # =============================================================================
 # HISTORY
@@ -222,10 +245,6 @@ function nv() {
 export FZF_BASE=/usr/share/fzf
 
 [ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
-
-source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
-source /usr/share/zsh/plugins/zsh-history-substring-search/zsh-history-substring-search.zsh
 
 # pkgfile "command not found" handler (Arch)
 source /usr/share/doc/pkgfile/command-not-found.zsh

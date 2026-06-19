@@ -36,8 +36,11 @@ PERL_LOCAL_LIB_ROOT="/Users/$USER/perl5${PERL_LOCAL_LIB_ROOT:+:${PERL_LOCAL_LIB_
 PERL_MB_OPT="--install_base \"/Users/$USER/perl5\""; export PERL_MB_OPT;
 PERL_MM_OPT="INSTALL_BASE=/Users/$USER/perl5"; export PERL_MM_OPT;
 
-# Mise (formerly rtx)
-eval "$(/Users/$USER/.local/bin/mise activate zsh)"
+# Mise (formerly rtx). Installed via Homebrew in this setup, so rely on PATH
+# rather than a hard-coded ~/.local/bin path.
+if command -v mise &>/dev/null; then
+  eval "$(mise activate zsh)"
+fi
 
 # =============================================================================
 # OH-MY-ZSH
@@ -60,14 +63,27 @@ plugins=(
   elixir
   git
   fzf
-  zsh-autosuggestions
-  zsh-fzf-history-search
-  zsh-history-substring-search
-  zsh-vi-mode
   extract
 )
 
 source $ZSH/oh-my-zsh.sh
+
+# External plugins (installed via Homebrew; not in Oh My Zsh built-ins).
+# Guarded with [ -f ... ] so they fail silently if a package is missing.
+[ -f /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && \
+  source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+[ -f /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && \
+  source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+
+[ -f /opt/homebrew/share/zsh-history-substring-search/zsh-history-substring-search.zsh ] && \
+  source /opt/homebrew/share/zsh-history-substring-search/zsh-history-substring-search.zsh
+
+[ -f /opt/homebrew/opt/zsh-vi-mode/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh ] && \
+  source /opt/homebrew/opt/zsh-vi-mode/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh
+
+[ -f "$ZSH_CUSTOM/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh" ] && \
+  source "$ZSH_CUSTOM/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh"
 
 # =============================================================================
 # HISTORY
@@ -218,10 +234,6 @@ function nv() {
 export FZF_BASE=/opt/homebrew/opt/fzf
 
 [ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
-
-source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
-source /opt/homebrew/share/zsh-history-substring-search/zsh-history-substring-search.zsh
 
 # bun completions
 [ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"

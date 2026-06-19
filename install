@@ -60,10 +60,12 @@ setup_macos_deps() {
     neovim \
     mise \
     fzf \
+    gh \
     powerlevel10k \
     zsh-syntax-highlighting \
     zsh-autosuggestions \
-    zsh-history-substring-search
+    zsh-history-substring-search \
+    zsh-vi-mode
 }
 
 setup_linux_deps() {
@@ -79,9 +81,11 @@ setup_linux_deps() {
       neovim \
       mise \
       fzf \
+      gh \
       zsh-syntax-highlighting \
       zsh-autosuggestions \
-      zsh-history-substring-search
+      zsh-history-substring-search \
+      zsh-vi-mode
 
     # Powerlevel10k may not be in Linuxbrew; try it, fall back to pacman
     if brew list powerlevel10k &>/dev/null; then
@@ -154,6 +158,15 @@ if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
   sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
 else
   echo "    [skip] Oh My Zsh already installed"
+fi
+
+# zsh-fzf-history-search has no Homebrew formula, so install it as an OMZ custom plugin.
+ZSH_FZF_HISTORY_SEARCH_DIR="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search"
+if [[ ! -d "$ZSH_FZF_HISTORY_SEARCH_DIR" ]]; then
+  echo "==> Installing zsh-fzf-history-search into $ZSH_FZF_HISTORY_SEARCH_DIR"
+  git clone https://github.com/joshskidmore/zsh-fzf-history-search.git "$ZSH_FZF_HISTORY_SEARCH_DIR"
+else
+  echo "    [skip] zsh-fzf-history-search already installed"
 fi
 
 # -----------------------------------------------------------------------------
