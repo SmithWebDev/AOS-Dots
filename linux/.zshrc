@@ -217,7 +217,18 @@ function nv() {
   # LazyVim is installed under NVIM_APPNAME=Lazy (~/.config/Lazy).
   # ~/.config/nvim remains the blank/minimal default config.
   # Custom configs can append their names to $NV_CUSTOM_CONFIGS.
-  local items=('Lazy' 'default' "${NV_CUSTOM_CONFIGS[@]}")
+  local -A seen
+  local deduped=()
+  local cfg
+  for cfg in "${NV_CUSTOM_CONFIGS[@]}"; do
+    [[ -z "$cfg" ]] && continue
+    if [[ -z "${seen[$cfg]}" ]]; then
+      seen[$cfg]=1
+      deduped+=("$cfg")
+    fi
+  done
+
+  local items=('Lazy' 'default' "${deduped[@]}")
   local config
   config=$(printf "%s\n" "${items[@]}" | fzf \
     --prompt="Neovim Config >> " \

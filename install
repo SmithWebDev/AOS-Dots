@@ -273,6 +273,19 @@ add_custom_nvim() {
     return 1
   fi
 
+  # Common dotfiles layout: the actual config lives under <repo>/nvim/init.lua.
+  # If the provided path does not contain a top-level init file but <path>/nvim does,
+  # use the nested nvim directory instead.
+  if [[ ! -f "$src_path/init.lua" && ! -f "$src_path/init.vim" ]]; then
+    if [[ -f "$src_path/nvim/init.lua" || -f "$src_path/nvim/init.vim" ]]; then
+      echo "    [info] Top-level init file not found; using $src_path/nvim as config source"
+      src_path="$src_path/nvim"
+    else
+      echo "    [warn] No init.lua or init.vim found in $src_path (or $src_path/nvim). Skipping."
+      return 1
+    fi
+  fi
+
   local dest_dir="$HOME/.config/$name"
 
   if [[ -e "$dest_dir" || -L "$dest_dir" ]]; then
@@ -285,6 +298,11 @@ add_custom_nvim() {
   echo "    [link] $dest_dir -> $src_path"
 
   mkdir -p "$HOME/.zshrc.d"
+
+  if [[ -f "$CUSTOM_NVIM_FILE" ]] && grep -q "NV_CUSTOM_CONFIGS+=('$name')" "$CUSTOM_NVIM_FILE"; then
+    echo "    [skip] $name is already registered in nv() switcher; leaving aliases as-is"
+    return 0
+  fi
 
   {
     echo ""
