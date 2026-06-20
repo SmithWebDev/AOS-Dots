@@ -34,6 +34,11 @@ After installation it will:
 - Write an `INSTALL_REPORT.md` in the repo directory summarizing what was installed, skipped, and what still needs manual configuration.
 - Attempt to open a new WezTerm window running the freshly configured `zsh` shell.
 
+Running `./install` again later will:
+
+- Resume installation if `INSTALL_REPORT.md` exists but expected files are missing.
+- Ask to uninstall the entire dotfiles system if everything is still present.
+
 To suppress the WezTerm launch, set `DOTFILES_NO_WEZTERM=1` before running the installer.
 
 ## Dependency behavior

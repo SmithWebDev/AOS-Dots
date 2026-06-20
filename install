@@ -21,11 +21,9 @@ SKIPPED_PACMAN=()
 INSTALLED_OTHER=()
 SKIPPED_OTHER=()
 
-echo "==> Installing dotfiles for $OS"
-
-# -----------------------------------------------------------------------------
+# =============================================================================
 # Dependency installation
-# -----------------------------------------------------------------------------
+# =============================================================================
 
 install_with_brew() {
   local pkgs=("$@")
@@ -143,19 +141,11 @@ setup_linux_deps() {
     wezterm
 }
 
-echo "==> Checking dependencies"
-case "$OS" in
-  Darwin) setup_macos_deps ;;
-  Linux)  setup_linux_deps ;;
-esac
-
-# -----------------------------------------------------------------------------
-# LazyVim (default Neovim configuration)
-# -----------------------------------------------------------------------------
+# =============================================================================
+# LazyVim
+# =============================================================================
 
 install_lazyvim() {
-  # LazyVim is installed under the separate NVIM_APPNAME=Lazy.
-  # ~/.config/nvim is left untouched as the blank/minimal default config.
   local lazy_dir="$HOME/.config/Lazy"
 
   if [[ -f "$lazy_dir/lua/config/lazy.lua" ]]; then
@@ -180,42 +170,42 @@ install_lazyvim() {
   fi
 }
 
-echo "==> Installing LazyVim"
-install_lazyvim
+# =============================================================================
+# Oh My Zsh helpers
+# =============================================================================
 
-# -----------------------------------------------------------------------------
-# Oh My Zsh
-# -----------------------------------------------------------------------------
-
-if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
-  echo "==> Installing Oh My Zsh"
-  if sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended; then
-    INSTALLED_OTHER+=("Oh My Zsh")
+install_oh_my_zsh() {
+  if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
+    echo "==> Installing Oh My Zsh"
+    if sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended; then
+      INSTALLED_OTHER+=("Oh My Zsh")
+    else
+      echo "    [warn] Oh My Zsh install failed"
+    fi
   else
-    echo "    [warn] Oh My Zsh install failed"
+    echo "    [skip] Oh My Zsh already installed"
+    SKIPPED_OTHER+=("Oh My Zsh")
   fi
-else
-  echo "    [skip] Oh My Zsh already installed"
-  SKIPPED_OTHER+=("Oh My Zsh")
-fi
+}
 
-# zsh-fzf-history-search has no Homebrew formula, so install it as an OMZ custom plugin.
-ZSH_FZF_HISTORY_SEARCH_DIR="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search"
-if [[ ! -d "$ZSH_FZF_HISTORY_SEARCH_DIR" ]]; then
-  echo "==> Installing zsh-fzf-history-search into $ZSH_FZF_HISTORY_SEARCH_DIR"
-  if git clone https://github.com/joshskidmore/zsh-fzf-history-search.git "$ZSH_FZF_HISTORY_SEARCH_DIR"; then
-    INSTALLED_OTHER+=("zsh-fzf-history-search")
+install_zsh_fzf_history_search() {
+  local plugin_dir="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search"
+  if [[ ! -d "$plugin_dir" ]]; then
+    echo "==> Installing zsh-fzf-history-search into $plugin_dir"
+    if git clone https://github.com/joshskidmore/zsh-fzf-history-search.git "$plugin_dir"; then
+      INSTALLED_OTHER+=("zsh-fzf-history-search")
+    else
+      echo "    [warn] zsh-fzf-history-search install failed"
+    fi
   else
-    echo "    [warn] zsh-fzf-history-search install failed"
+    echo "    [skip] zsh-fzf-history-search already installed"
+    SKIPPED_OTHER+=("zsh-fzf-history-search")
   fi
-else
-  echo "    [skip] zsh-fzf-history-search already installed"
-  SKIPPED_OTHER+=("zsh-fzf-history-search")
-fi
+}
 
-# -----------------------------------------------------------------------------
+# =============================================================================
 # Dotfile symlinks
-# -----------------------------------------------------------------------------
+# =============================================================================
 
 backup_existing() {
   local target="$1"
@@ -244,46 +234,49 @@ link_file() {
   INSTALLED_OTHER+=("dotfile: $dest")
 }
 
-echo "==> Linking dotfiles"
-link_file "$SRC/.zshrc"      "$DEST/.zshrc"
-link_file "$SRC/.p10k.zsh"   "$DEST/.p10k.zsh"
+link_dotfiles() {
+  echo "==> Linking dotfiles"
+  link_file "$SRC/.zshrc"      "$DEST/.zshrc"
+  link_file "$SRC/.p10k.zsh"   "$DEST/.p10k.zsh"
 
-# Only create .zshrc.local if it does not exist, to avoid overwriting real keys.
-# Copy (not symlink) so it can be edited per machine without affecting the repo.
-if [[ ! -e "$DEST/.zshrc.local" ]]; then
-  if [[ -e "$SRC/.zshrc.local.example" ]]; then
-    cp "$SRC/.zshrc.local.example" "$DEST/.zshrc.local"
-    echo "    [copy] $DEST/.zshrc.local from example (placeholder secrets; edit before use)"
-    INSTALLED_OTHER+=("~/.zshrc.local template")
+  if [[ ! -e "$DEST/.zshrc.local" ]]; then
+    if [[ -e "$SRC/.zshrc.local.example" ]]; then
+      cp "$SRC/.zshrc.local.example" "$DEST/.zshrc.local"
+      echo "    [copy] $DEST/.zshrc.local from example (placeholder secrets; edit before use)"
+      INSTALLED_OTHER+=("~/.zshrc.local template")
+    else
+      echo "    [warn] .zshrc.local.example not found; skipping .zshrc.local"
+    fi
   else
-    echo "    [warn] .zshrc.local.example not found; skipping .zshrc.local"
+    echo "    [skip] .zshrc.local already exists, leaving untouched"
+    SKIPPED_OTHER+=("~/.zshrc.local template")
   fi
-else
-  echo "    [skip] .zshrc.local already exists, leaving untouched"
-  SKIPPED_OTHER+=("~/.zshrc.local template")
-fi
+}
 
-# -----------------------------------------------------------------------------
+# =============================================================================
 # Shell change
-# -----------------------------------------------------------------------------
+# =============================================================================
 
-current_shell=$(basename "$SHELL")
-if [[ "$current_shell" != "zsh" ]]; then
-  echo "==> Changing default shell to zsh"
-  if command -v chsh &>/dev/null; then
-    chsh -s "$(command -v zsh)"
-    INSTALLED_OTHER+=("default shell changed to zsh")
+change_default_shell() {
+  local current_shell
+  current_shell=$(basename "$SHELL")
+  if [[ "$current_shell" != "zsh" ]]; then
+    echo "==> Changing default shell to zsh"
+    if command -v chsh &>/dev/null; then
+      chsh -s "$(command -v zsh)"
+      INSTALLED_OTHER+=("default shell changed to zsh")
+    else
+      echo "    [warn] chsh not available. Run manually: chsh -s $(command -v zsh)"
+    fi
   else
-    echo "    [warn] chsh not available. Run manually: chsh -s $(command -v zsh)"
+    echo "    [skip] Default shell is already zsh"
+    SKIPPED_OTHER+=("default shell already zsh")
   fi
-else
-  echo "    [skip] Default shell is already zsh"
-  SKIPPED_OTHER+=("default shell already zsh")
-fi
+}
 
-# -----------------------------------------------------------------------------
+# =============================================================================
 # Optional custom Neovim configurations
-# -----------------------------------------------------------------------------
+# =============================================================================
 
 CUSTOM_NVIM_FILE="$HOME/.zshrc.d/nvim-custom.zsh"
 
@@ -366,26 +359,12 @@ add_custom_nvim() {
   echo "    [ok] Added $name to nv() switcher and aliases."
 }
 
-if prompt_custom_nvim; then
-  while true; do
-    add_custom_nvim
-    printf "==> Add another custom Neovim configuration? [y/n]: "
-    read -r answer
-    case "$answer" in
-      [Yy]*) continue ;;
-      [Nn]*) break ;;
-      *) echo "Please answer y or n." ;;
-    esac
-  done
-fi
-
-# -----------------------------------------------------------------------------
+# =============================================================================
 # Post-install report and WezTerm launch
-# -----------------------------------------------------------------------------
-
-REPORT_FILE="$REPO_DIR/INSTALL_REPORT.md"
+# =============================================================================
 
 write_report() {
+  local report_file="$1"
   local timestamp
   timestamp=$(date '+%Y-%m-%d %H:%M:%S')
 
@@ -449,7 +428,7 @@ write_report() {
     echo "- Run \`p10k configure\` to customize the Powerlevel10k prompt."
     echo "- Run \`mise doctor\` to verify \`mise\` is working."
     echo "- Run \`exec zsh\` or start a new terminal session to load the new configuration."
-  } > "$REPORT_FILE"
+  } > "$report_file"
 }
 
 launch_wezterm() {
@@ -481,8 +460,211 @@ launch_wezterm() {
   fi
 }
 
-write_report
-launch_wezterm
+# =============================================================================
+# Install / resume path
+# =============================================================================
 
-echo "==> Done. Start a new zsh shell to load the new configuration."
-echo "==> See $REPORT_FILE for a full installation summary."
+run_install() {
+  echo "==> Installing dotfiles for $OS"
+
+  echo "==> Checking dependencies"
+  case "$OS" in
+    Darwin) setup_macos_deps ;;
+    Linux)  setup_linux_deps ;;
+  esac
+
+  echo "==> Installing LazyVim"
+  install_lazyvim
+
+  install_oh_my_zsh
+  install_zsh_fzf_history_search
+
+  link_dotfiles
+  change_default_shell
+
+  if prompt_custom_nvim; then
+    while true; do
+      add_custom_nvim
+      printf "==> Add another custom Neovim configuration? [y/n]: "
+      read -r answer
+      case "$answer" in
+        [Yy]*) continue ;;
+        [Nn]*) break ;;
+        *) echo "Please answer y or n." ;;
+      esac
+    done
+  fi
+
+  local report_file="$REPO_DIR/INSTALL_REPORT.md"
+  write_report "$report_file"
+  launch_wezterm
+
+  echo "==> Done. Start a new zsh shell to load the new configuration."
+  echo "==> See $report_file for a full installation summary."
+}
+
+# =============================================================================
+# Undo / uninstall path
+# =============================================================================
+
+remove_symlink_if_managed() {
+  local target="$1"
+  local expected_src="$2"
+
+  if [[ -L "$target" ]]; then
+    local current_src
+    current_src="$(readlink "$target")"
+    if [[ "$current_src" == "$expected_src" ]]; then
+      rm "$target"
+      echo "    [removed] $target"
+    else
+      echo "    [skip] $target points elsewhere ($current_src); leaving it"
+    fi
+  else
+    echo "    [skip] $target is not a symlink; leaving it"
+  fi
+}
+
+remove_zsh_fzf_history_search() {
+  local plugin_dir="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search"
+  if [[ -d "$plugin_dir" ]]; then
+    rm -rf "$plugin_dir"
+    echo "    [removed] $plugin_dir"
+  else
+    echo "    [skip] $plugin_dir not found"
+  fi
+}
+
+remove_custom_neovim_profiles() {
+  local custom_file="$HOME/.zshrc.d/nvim-custom.zsh"
+  if [[ -f "$custom_file" ]]; then
+    # Remove symlinks referenced in the custom file.
+    local profile
+    while IFS="'" read -r _ profile _; do
+      [[ -z "$profile" ]] && continue
+      local dest_dir="$HOME/.config/$profile"
+      if [[ -L "$dest_dir" ]]; then
+        rm "$dest_dir"
+        echo "    [removed] $dest_dir"
+      elif [[ -e "$dest_dir" ]]; then
+        echo "    [skip] $dest_dir is not a symlink; leaving it"
+      fi
+    done < <(grep "^NV_CUSTOM_CONFIGS+=(" "$custom_file")
+
+    rm "$custom_file"
+    echo "    [removed] $custom_file"
+  else
+    echo "    [skip] $custom_file not found"
+  fi
+}
+
+remove_zshrc_local_if_template() {
+  local target="$HOME/.zshrc.local"
+  local example="$SRC/.zshrc.local.example"
+
+  if [[ ! -e "$target" ]]; then
+    echo "    [skip] $target does not exist"
+    return 0
+  fi
+
+  if [[ ! -e "$example" ]]; then
+    echo "    [warn] $example not found; leaving $target in place"
+    return 0
+  fi
+
+  if diff -q "$target" "$example" &>/dev/null; then
+    rm "$target"
+    echo "    [removed] $target (matched template)"
+  else
+    echo "    [skip] $target has been customized; leaving it in place"
+  fi
+}
+
+prompt_uninstall() {
+  local answer=""
+  while true; do
+    printf "==> INSTALL_REPORT.md found. The dotfiles system appears fully installed. Remove it? [y/n]: "
+    read -r answer
+    case "$answer" in
+      [Yy]*) return 0 ;;
+      [Nn]*) return 1 ;;
+      *) echo "Please answer y or n." ;;
+    esac
+  done
+}
+
+run_undo() {
+  echo "==> INSTALL_REPORT.md found. Removing dotfiles system..."
+
+  echo "==> Removing dotfile symlinks"
+  remove_symlink_if_managed "$HOME/.zshrc"    "$SRC/.zshrc"
+  remove_symlink_if_managed "$HOME/.p10k.zsh" "$SRC/.p10k.zsh"
+
+  echo "==> Removing LazyVim"
+  if [[ -d "$HOME/.config/Lazy" ]]; then
+    rm -rf "$HOME/.config/Lazy"
+    echo "    [removed] $HOME/.config/Lazy"
+  else
+    echo "    [skip] $HOME/.config/Lazy not found"
+  fi
+
+  echo "==> Removing Oh My Zsh"
+  if [[ -d "$HOME/.oh-my-zsh" ]]; then
+    rm -rf "$HOME/.oh-my-zsh"
+    echo "    [removed] $HOME/.oh-my-zsh"
+  else
+    echo "    [skip] $HOME/.oh-my-zsh not found"
+  fi
+
+  echo "==> Removing zsh-fzf-history-search"
+  remove_zsh_fzf_history_search
+
+  echo "==> Removing custom Neovim profiles"
+  remove_custom_neovim_profiles
+
+  echo "==> Removing ~/.zshrc.local template if unchanged"
+  remove_zshrc_local_if_template
+
+  echo "==> Removing installation report"
+  rm -f "$REPO_DIR/INSTALL_REPORT.md"
+
+  echo "==> Done. Dotfiles system removed."
+  echo "==> NOTE: Homebrew / pacman packages were NOT removed."
+  echo "==> NOTE: Default shell was NOT reverted. Run 'chsh -s /bin/bash' (or your preferred shell) manually if desired."
+}
+
+# =============================================================================
+# Status check
+# =============================================================================
+
+check_install_status() {
+  local report_file="$1"
+  local missing=0
+
+  [[ -f "$report_file" ]] || return 1
+
+  [[ -L "$HOME/.zshrc" ]]       || ((missing++))
+  [[ -L "$HOME/.p10k.zsh" ]]    || ((missing++))
+  [[ -f "$HOME/.config/Lazy/lua/config/lazy.lua" ]] || ((missing++))
+  [[ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]]          || ((missing++))
+  [[ -f "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh" ]] || ((missing++))
+
+  return "$missing"
+}
+
+# =============================================================================
+# Main entrypoint
+# =============================================================================
+
+REPORT_FILE="$REPO_DIR/INSTALL_REPORT.md"
+
+if [[ ! -f "$REPORT_FILE" ]]; then
+  run_install
+elif ! check_install_status "$REPORT_FILE"; then
+  echo "==> INSTALL_REPORT.md found, but expected items are missing. Resuming installation..."
+  run_install
+elif prompt_uninstall; then
+  run_undo
+else
+  echo "==> Uninstall cancelled. Exiting without changes."
+fi
