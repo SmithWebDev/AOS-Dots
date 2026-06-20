@@ -39,6 +39,7 @@ The script detects the OS, installs dependencies, and symlinks the correct files
   - `powerlevel10k` (macOS) or `zsh-theme-powerlevel10k` (Linux fallback)
   - `zsh-syntax-highlighting`, `zsh-autosuggestions`, `zsh-history-substring-search`, `zsh-vi-mode`
   - `zsh-fzf-history-search` (cloned into `$ZSH_CUSTOM/plugins/zsh-fzf-history-search`)
+  - `wezterm`
 
 ## Neovim / LazyVim
 

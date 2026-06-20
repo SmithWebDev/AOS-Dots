@@ -65,7 +65,8 @@ setup_macos_deps() {
     zsh-syntax-highlighting \
     zsh-autosuggestions \
     zsh-history-substring-search \
-    zsh-vi-mode
+    zsh-vi-mode \
+    wezterm
 }
 
 setup_linux_deps() {
@@ -86,6 +87,15 @@ setup_linux_deps() {
       zsh-autosuggestions \
       zsh-history-substring-search \
       zsh-vi-mode
+
+    # WezTerm requires a dedicated Linuxbrew tap.
+    if brew list wezterm &>/dev/null; then
+      echo "    [skip] wezterm is already installed via Homebrew"
+    else
+      echo "    [brew] tapping wezterm/wezterm-linuxbrew and installing wezterm"
+      brew tap wezterm/wezterm-linuxbrew
+      brew install wezterm/wezterm-linuxbrew/wezterm
+    fi
 
     # Powerlevel10k may not be in Linuxbrew; try it, fall back to pacman
     if brew list powerlevel10k &>/dev/null; then
@@ -111,7 +121,8 @@ setup_linux_deps() {
     zsh-syntax-highlighting \
     zsh-autosuggestions \
     zsh-history-substring-search \
-    pkgfile
+    pkgfile \
+    wezterm
 }
 
 echo "==> Checking dependencies"
