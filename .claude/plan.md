@@ -1,76 +1,81 @@
-# Plan: Fix "zsh plugin not found" warnings
+# Plan: Post-install WezTerm launch and installation report
 
-## Problem
+## Goal
 
-Oh My Zsh loads plugins listed in the `plugins=(...)` array from two places:
-- `$ZSH/plugins/` — built-in Oh My Zsh plugins
-- `$ZSH_CUSTOM/plugins/` — external/custom plugins
+1. After the installer finishes, automatically open a new WezTerm window running the freshly configured zsh shell.
+2. Generate a document summarizing what was installed and which tools still need manual configuration.
 
-In both `macos/.zshrc` and `linux/.zshrc`, the `plugins` array contains external plugins that are **not** Oh My Zsh built-ins and are **not** installed into `$ZSH_CUSTOM/plugins/`:
+## Proposed changes
 
-```zsh
-plugins=(
-  ...
-  zsh-autosuggestions
-  zsh-fzf-history-search
-  zsh-history-substring-search
-  zsh-vi-mode
-)
+### 1. Add post-install launch helper (`install`)
+
+At the very end of `install`, after the existing `echo "==> Done..."` line, add a helper that:
+
+- Verifies `wezterm` exists in PATH.
+- Verifies a graphical environment is available (skip if `$SSH_TTY` is set or `$DISPLAY` is unset on Linux).
+- Launches a new WezTerm instance with zsh explicitly requested:
+  - macOS: `wezterm start --always-new-process -- zsh -l`
+  - Linux: `wezterm start --always-new-process -- zsh -l`
+- Prints a fallback message if WezTerm cannot be launched, e.g.:
+  `[ok] Installation complete. Start a new zsh shell or run 'exec zsh' manually.`
+
+Make this behavior opt-out via an environment variable, e.g. `DOTFILES_NO_WEZTERM=1`.
+
+### 2. Generate installation report document (`install`)
+
+Create a helper that writes a Markdown report into the repo directory:
+
+```text
+<repo>/INSTALL_REPORT.md
 ```
 
-The `install` script installs the first three of these via Homebrew / pacman, which places them in system share directories:
-- macOS: `/opt/homebrew/share/...`
-- Linuxbrew: `$(brew --prefix)/share/...`
-- pacman: `/usr/share/zsh/plugins/...`
+Contents:
 
-Because Oh My Zsh cannot find them in its plugin directories, it prints `plugin not found` warnings on every shell start. Additionally:
-- `zsh-fzf-history-search` is listed but **never installed** by the script.
-- `zsh-vi-mode` is listed but **never installed** by the script.
-- The manual `source` lines for the Homebrew-installed plugins work, but they happen *after* Oh My Zsh has already tried and failed to load the same plugins from the array.
+- Timestamp and OS.
+- List of every tool installed or skipped by the installer, grouped by package manager:
+  - Homebrew / Linuxbrew packages
+  - Pacman packages (if Linux fallback used)
+  - Oh My Zsh
+  - LazyVim
+  - zsh-fzf-history-search custom plugin
+- Section titled **"Additional configuration required"** with:
+  - `~/.zshrc.local` — fill in secrets / machine-specific settings.
+  - `mise` — run `mise use -g <tool>` (e.g., `ruby`, `node`) to install language runtimes.
+  - `gh` — run `gh auth login` to authenticate with GitHub.
+  - `wezterm` — install a Nerd Font if the prompt looks broken; config file not yet managed.
+  - `nv()` custom profiles — optional; re-run `./install` or edit `~/.zshrc.d/nvim-custom.zsh`.
+- Section titled **"Optional next steps"** with:
+  - `p10k configure` to customize the prompt.
+  - Open `~/.zshrc.local` and add API keys/tokens.
+  - `mise doctor` to verify tool versions.
 
-## Proposed resolution
+The report should be generated fresh on every run, overwriting any previous report.
 
-1. Keep `plugins=(...)` limited to Oh My Zsh built-in plugins only.
-2. Load all external plugins via explicit, guarded `source` commands from their package-manager installation paths so missing plugins fail silently.
-3. Update the install script to actually install the missing plugins:
-   - `zsh-vi-mode` is available in Homebrew / Linuxbrew.
-   - `zsh-fzf-history-search` has no Homebrew formula; install it by cloning the repo into `$ZSH_CUSTOM/plugins/zsh-fzf-history-search` so it can be sourced from a known location.
-4. For Linux, source from the correct path depending on whether Linuxbrew or pacman was used.
-5. Update `README.md` to reflect the new dependency list.
+### 3. Update `README.md`
+
+Add a short note that the installer will:
+
+- Attempt to open WezTerm at the end.
+- Write an `INSTALL_REPORT.md` in the repo directory.
+
+Mention `DOTFILES_NO_WEZTERM=1` to suppress the WezTerm launch.
+
+## Trade-offs and questions
+
+- **SSH / headless installs**: Launching WezTerm over SSH will fail. The check for `$SSH_TTY`/`$DISPLAY` handles most cases, but could still surprise WSL users. We can add a `--no-launch` flag as an alternative to the env variable.
+- **Overwriting report**: Fresh report each run means history is lost. That is acceptable because the report is per-machine state; git should ignore it.
+- **Where to ignore the report**: Add `INSTALL_REPORT.md` to `.gitignore` so it is never committed.
 
 ## Files to change
 
-### 1. `macos/.zshrc`
-- Reduce `plugins=(...)` to built-ins:
-  `bundler colored-man-pages colorize dash elixir git fzf extract`
-- After `source $ZSH/oh-my-zsh.sh`, add a guarded external-plugin section that sources:
-  - `zsh-syntax-highlighting`
-  - `zsh-autosuggestions`
-  - `zsh-history-substring-search`
-  - `zsh-vi-mode` (`/opt/homebrew/opt/zsh-vi-mode/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh`)
-  - `zsh-fzf-history-search` from `$ZSH_CUSTOM/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh`
-- Use `[ -f <path> ] && source <path>` guards so missing plugins do not error.
-
-### 2. `linux/.zshrc`
-- Reduce `plugins=(...)` to the same built-in set.
-- After `source $ZSH/oh-my-zsh.sh`, add a guarded external-plugin section that detects the plugin base:
-  - If `brew` is available, use `$(brew --prefix)/share/...` and `$(brew --prefix)/opt/zsh-vi-mode/share/...`
-  - Otherwise use `/usr/share/zsh/plugins/...`
-- Source the same five external plugins with guards.
-
-### 3. `install`
-- Add `zsh-vi-mode` to the macOS Homebrew package list.
-- Add `zsh-vi-mode` to the Linuxbrew package list.
-- After Oh My Zsh is installed, clone `https://github.com/joshskidmore/zsh-fzf-history-search` into `$ZSH_CUSTOM/plugins/zsh-fzf-history-search` if it does not already exist.
-- Do **not** add `zsh-fzf-history-search` or `zsh-vi-mode` to the pacman fallback list because they are not in the official Arch repositories (AUR-only), and a missing package would cause `pacman -S` to fail.
-
-### 4. `README.md`
-- Update the dependency list to include `gh`, `mise`, `zsh-vi-mode`, and `zsh-fzf-history-search`.
+1. `install` — add launch helper, report generator, and call both at the end.
+2. `.gitignore` — ignore `INSTALL_REPORT.md`.
+3. `README.md` — document the new end-of-install behavior.
 
 ## Validation
 
-After applying the changes and running `source ~/.zshrc` in a fresh shell:
-- No Oh My Zsh "plugin not found" warnings appear.
-- `which ruby` / `ruby -v` continue to use mise as resolved earlier.
-- `zsh-syntax-highlighting`, `zsh-autosuggestions`, and `zsh-history-substring-search` remain active.
-- `zsh-vi-mode` and `zsh-fzf-history-search` are active when installed, and silently skipped otherwise.
+After running `./install`:
+
+- A new WezTerm window opens running `zsh -l`.
+- `INSTALL_REPORT.md` exists in the repo directory with accurate install status.
+- No `git status` untracked noise from `INSTALL_REPORT.md`.

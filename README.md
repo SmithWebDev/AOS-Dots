@@ -29,6 +29,13 @@ cd ~/dotfiles
 
 The script detects the OS, installs dependencies, and symlinks the correct files into `$HOME`.
 
+After installation it will:
+
+- Write an `INSTALL_REPORT.md` in the repo directory summarizing what was installed, skipped, and what still needs manual configuration.
+- Attempt to open a new WezTerm window running the freshly configured `zsh` shell.
+
+To suppress the WezTerm launch, set `DOTFILES_NO_WEZTERM=1` before running the installer.
+
 ## Dependency behavior
 
 - **macOS**: uses Homebrew
@@ -68,10 +75,12 @@ The script then:
 
 ## After install
 
-Start a new shell:
+If WezTerm did not launch automatically, start a new shell manually:
 
 ```zsh
 exec zsh
 ```
 
 If the prompt looks broken, install a Nerd Font and set it in your terminal emulator.
+
+Review `INSTALL_REPORT.md` in the repo directory for a list of installed tools and any remaining manual setup steps.

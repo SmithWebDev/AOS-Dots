@@ -1,3 +1,6 @@
 # Local/machine-specific settings. Never commit real secrets.
 */.zshrc.local
 .zshrc.local
+
+# Per-run installation report. Regenerated every time the installer runs.
+INSTALL_REPORT.md

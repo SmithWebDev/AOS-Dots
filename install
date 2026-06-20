@@ -13,6 +13,14 @@ REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC="$REPO_DIR/$DIR"
 DEST="$HOME"
 
+# Track what the installer did for the report.
+INSTALLED_BREW=()
+SKIPPED_BREW=()
+INSTALLED_PACMAN=()
+SKIPPED_PACMAN=()
+INSTALLED_OTHER=()
+SKIPPED_OTHER=()
+
 echo "==> Installing dotfiles for $OS"
 
 # -----------------------------------------------------------------------------
@@ -24,9 +32,14 @@ install_with_brew() {
   for pkg in "${pkgs[@]}"; do
     if brew list "$pkg" &>/dev/null || brew list --cask "$pkg" &>/dev/null; then
       echo "    [skip] $pkg is already installed"
+      SKIPPED_BREW+=("$pkg")
     else
       echo "    [brew] installing $pkg"
-      brew install "$pkg"
+      if brew install "$pkg"; then
+        INSTALLED_BREW+=("$pkg")
+      else
+        echo "    [warn] failed to install $pkg via brew"
+      fi
     fi
   done
 }
@@ -37,6 +50,7 @@ install_with_pacman() {
   for pkg in "${pkgs[@]}"; do
     if pacman -Q "$pkg" &>/dev/null; then
       echo "    [skip] $pkg is already installed"
+      SKIPPED_PACMAN+=("$pkg")
     else
       to_install+=("$pkg")
     fi
@@ -44,7 +58,11 @@ install_with_pacman() {
 
   if [[ ${#to_install[@]} -gt 0 ]]; then
     echo "    [pacman] installing ${to_install[*]}"
-    sudo pacman -S --needed --noconfirm "${to_install[@]}"
+    if sudo pacman -S --needed --noconfirm "${to_install[@]}"; then
+      INSTALLED_PACMAN+=("${to_install[@]}")
+    else
+      echo "    [warn] failed to install ${to_install[*]} via pacman"
+    fi
   fi
 }
 
@@ -142,6 +160,7 @@ install_lazyvim() {
 
   if [[ -f "$lazy_dir/lua/config/lazy.lua" ]]; then
     echo "    [skip] LazyVim appears to already be installed in $lazy_dir"
+    SKIPPED_OTHER+=("LazyVim")
     return 0
   fi
 
@@ -152,9 +171,13 @@ install_lazyvim() {
   fi
 
   echo "    [git] Installing LazyVim starter to $lazy_dir"
-  git clone https://github.com/LazyVim/starter "$lazy_dir"
-  rm -rf "$lazy_dir/.git"
-  echo "    [ok] LazyVim installed"
+  if git clone https://github.com/LazyVim/starter "$lazy_dir"; then
+    rm -rf "$lazy_dir/.git"
+    echo "    [ok] LazyVim installed"
+    INSTALLED_OTHER+=("LazyVim")
+  else
+    echo "    [warn] LazyVim install failed"
+  fi
 }
 
 echo "==> Installing LazyVim"
@@ -166,18 +189,28 @@ install_lazyvim
 
 if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
   echo "==> Installing Oh My Zsh"
-  sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+  if sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended; then
+    INSTALLED_OTHER+=("Oh My Zsh")
+  else
+    echo "    [warn] Oh My Zsh install failed"
+  fi
 else
   echo "    [skip] Oh My Zsh already installed"
+  SKIPPED_OTHER+=("Oh My Zsh")
 fi
 
 # zsh-fzf-history-search has no Homebrew formula, so install it as an OMZ custom plugin.
 ZSH_FZF_HISTORY_SEARCH_DIR="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search"
 if [[ ! -d "$ZSH_FZF_HISTORY_SEARCH_DIR" ]]; then
   echo "==> Installing zsh-fzf-history-search into $ZSH_FZF_HISTORY_SEARCH_DIR"
-  git clone https://github.com/joshskidmore/zsh-fzf-history-search.git "$ZSH_FZF_HISTORY_SEARCH_DIR"
+  if git clone https://github.com/joshskidmore/zsh-fzf-history-search.git "$ZSH_FZF_HISTORY_SEARCH_DIR"; then
+    INSTALLED_OTHER+=("zsh-fzf-history-search")
+  else
+    echo "    [warn] zsh-fzf-history-search install failed"
+  fi
 else
   echo "    [skip] zsh-fzf-history-search already installed"
+  SKIPPED_OTHER+=("zsh-fzf-history-search")
 fi
 
 # -----------------------------------------------------------------------------
@@ -208,6 +241,7 @@ link_file() {
   backup_existing "$dest"
   ln -sf "$src" "$dest"
   echo "    [link] $dest -> $src"
+  INSTALLED_OTHER+=("dotfile: $dest")
 }
 
 echo "==> Linking dotfiles"
@@ -220,11 +254,13 @@ if [[ ! -e "$DEST/.zshrc.local" ]]; then
   if [[ -e "$SRC/.zshrc.local.example" ]]; then
     cp "$SRC/.zshrc.local.example" "$DEST/.zshrc.local"
     echo "    [copy] $DEST/.zshrc.local from example (placeholder secrets; edit before use)"
+    INSTALLED_OTHER+=("~/.zshrc.local template")
   else
     echo "    [warn] .zshrc.local.example not found; skipping .zshrc.local"
   fi
 else
   echo "    [skip] .zshrc.local already exists, leaving untouched"
+  SKIPPED_OTHER+=("~/.zshrc.local template")
 fi
 
 # -----------------------------------------------------------------------------
@@ -236,11 +272,13 @@ if [[ "$current_shell" != "zsh" ]]; then
   echo "==> Changing default shell to zsh"
   if command -v chsh &>/dev/null; then
     chsh -s "$(command -v zsh)"
+    INSTALLED_OTHER+=("default shell changed to zsh")
   else
     echo "    [warn] chsh not available. Run manually: chsh -s $(command -v zsh)"
   fi
 else
   echo "    [skip] Default shell is already zsh"
+  SKIPPED_OTHER+=("default shell already zsh")
 fi
 
 # -----------------------------------------------------------------------------
@@ -324,6 +362,7 @@ add_custom_nvim() {
     echo "alias nv${name}=\"NVIM_APPNAME=$name nvim\""
   } >> "$CUSTOM_NVIM_FILE"
 
+  INSTALLED_OTHER+=("Neovim profile: $name")
   echo "    [ok] Added $name to nv() switcher and aliases."
 }
 
@@ -340,4 +379,110 @@ if prompt_custom_nvim; then
   done
 fi
 
+# -----------------------------------------------------------------------------
+# Post-install report and WezTerm launch
+# -----------------------------------------------------------------------------
+
+REPORT_FILE="$REPO_DIR/INSTALL_REPORT.md"
+
+write_report() {
+  local timestamp
+  timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+
+  {
+    echo "# Dotfiles Installation Report"
+    echo ""
+    echo "- **Date:** $timestamp"
+    echo "- **OS:** $OS"
+    echo ""
+    echo "## Installed packages and tools"
+    echo ""
+
+    if [[ ${#INSTALLED_BREW[@]} -gt 0 ]]; then
+      echo "### Homebrew / Linuxbrew"
+      for pkg in "${INSTALLED_BREW[@]}"; do echo "- $pkg"; done
+      echo ""
+    fi
+
+    if [[ ${#INSTALLED_PACMAN[@]} -gt 0 ]]; then
+      echo "### Pacman"
+      for pkg in "${INSTALLED_PACMAN[@]}"; do echo "- $pkg"; done
+      echo ""
+    fi
+
+    if [[ ${#INSTALLED_OTHER[@]} -gt 0 ]]; then
+      echo "### Other"
+      for item in "${INSTALLED_OTHER[@]}"; do echo "- $item"; done
+      echo ""
+    fi
+
+    if [[ ${#SKIPPED_BREW[@]} -gt 0 || ${#SKIPPED_PACMAN[@]} -gt 0 || ${#SKIPPED_OTHER[@]} -gt 0 ]]; then
+      echo "## Skipped (already present)"
+      echo ""
+      if [[ ${#SKIPPED_BREW[@]} -gt 0 ]]; then
+        echo "### Homebrew / Linuxbrew"
+        for pkg in "${SKIPPED_BREW[@]}"; do echo "- $pkg"; done
+        echo ""
+      fi
+      if [[ ${#SKIPPED_PACMAN[@]} -gt 0 ]]; then
+        echo "### Pacman"
+        for pkg in "${SKIPPED_PACMAN[@]}"; do echo "- $pkg"; done
+        echo ""
+      fi
+      if [[ ${#SKIPPED_OTHER[@]} -gt 0 ]]; then
+        echo "### Other"
+        for item in "${SKIPPED_OTHER[@]}"; do echo "- $item"; done
+        echo ""
+      fi
+    fi
+
+    echo "## Additional configuration required"
+    echo ""
+    echo "1. **\`~/.zshrc.local\`** — review and edit machine-specific secrets (API keys, tokens, etc.)."
+    echo "2. **\`mise\`** — install language runtimes, e.g. \`mise use -g ruby@latest\` or \`mise use -g node@lts\`."
+    echo "3. **\`gh\`** — run \`gh auth login\` to authenticate with GitHub."
+    echo "4. **\`wezterm\`** — if the prompt looks broken, install and configure a Nerd Font in WezTerm preferences."
+    echo "5. **Neovim custom profiles** — optional; re-run \`./install\` or edit \`~/.zshrc.d/nvim-custom.zsh\`."
+    echo ""
+    echo "## Optional next steps"
+    echo ""
+    echo "- Run \`p10k configure\` to customize the Powerlevel10k prompt."
+    echo "- Run \`mise doctor\` to verify \`mise\` is working."
+    echo "- Run \`exec zsh\` or start a new terminal session to load the new configuration."
+  } > "$REPORT_FILE"
+}
+
+launch_wezterm() {
+  if [[ -n "${DOTFILES_NO_WEZTERM:-}" ]]; then
+    echo "==> DOTFILES_NO_WEZTERM is set; skipping WezTerm launch"
+    return 0
+  fi
+
+  if [[ -n "${SSH_TTY:-}" ]]; then
+    echo "==> Running over SSH; skipping WezTerm launch"
+    return 0
+  fi
+
+  if [[ "$OS" == "Linux" && -z "${DISPLAY:-}" ]]; then
+    echo "==> No graphical display detected; skipping WezTerm launch"
+    return 0
+  fi
+
+  if ! command -v wezterm &>/dev/null; then
+    echo "==> wezterm not found in PATH; skipping WezTerm launch"
+    return 0
+  fi
+
+  echo "==> Launching WezTerm with the new zsh configuration"
+  if wezterm start --always-new-process -- zsh -l; then
+    echo "    [ok] WezTerm launched"
+  else
+    echo "    [warn] WezTerm launch failed; run manually: wezterm start -- zsh -l"
+  fi
+}
+
+write_report
+launch_wezterm
+
 echo "==> Done. Start a new zsh shell to load the new configuration."
+echo "==> See $REPORT_FILE for a full installation summary."
