@@ -185,6 +185,8 @@ install_fira_code_iscipt() {
     return 0
   fi
 
+  mkdir -p "$(dirname "$repo_dir")"
+
   if [[ -d "$repo_dir" ]]; then
     rm -rf "$repo_dir"
   fi
