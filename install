@@ -172,7 +172,7 @@ install_wezterm_fonts() {
 
 install_fira_code_iscipt() {
   local font_dir
-  local repo_dir="$HOME/.local/share/fira-code-iscipt"
+  local repo_dir
 
   if [[ "$OS" == "Darwin" ]]; then
     font_dir="$HOME/Library/Fonts"
@@ -180,24 +180,31 @@ install_fira_code_iscipt() {
     font_dir="$HOME/.local/share/fonts"
   fi
 
-  if fc-list 2>/dev/null | grep -qi "Fira Code iScript"; then
+  if command -v fc-list &>/dev/null && fc-list 2>/dev/null | grep -qi "Fira Code iScript"; then
     echo "    [skip] Fira Code iScript is already installed"
     return 0
   fi
 
-  mkdir -p "$(dirname "$repo_dir")"
-
-  if [[ -d "$repo_dir" ]]; then
-    rm -rf "$repo_dir"
-  fi
-
-  echo "    [git] cloning Fira Code iScript into $repo_dir"
-  if ! git clone --depth 1 https://github.com/kencrocken/FiraCode_iScript.git "$repo_dir"; then
-    echo "    [warn] failed to clone Fira Code iScript repository"
+  # Create the font directory early so we can verify it is writable.
+  if ! mkdir -p "$font_dir"; then
+    echo "    [warn] cannot create font directory $font_dir (check ownership/permissions)"
     return 1
   fi
 
-  mkdir -p "$font_dir"
+  if [[ ! -w "$font_dir" ]]; then
+    echo "    [warn] font directory $font_dir is not writable (check ownership/permissions)"
+    return 1
+  fi
+
+  # Clone into a temporary directory to avoid permission issues under ~/.local/share.
+  repo_dir="$(mktemp -d)"
+  echo "    [git] cloning Fira Code iScript into temporary directory"
+  if ! git clone --depth 1 https://github.com/kencrocken/FiraCode_iScript.git "$repo_dir"; then
+    echo "    [warn] failed to clone Fira Code iScript repository"
+    rm -rf "$repo_dir"
+    return 1
+  fi
+
   local copied=0
   local ttf
   for ttf in "$repo_dir"/*.ttf; do
@@ -207,11 +214,13 @@ install_fira_code_iscipt() {
     fi
   done
 
+  rm -rf "$repo_dir"
+
   if [[ $copied -gt 0 ]]; then
     echo "    [ok] installed $copied Fira Code iScript font files to $font_dir"
     INSTALLED_OTHER+=("Fira Code iScript")
   else
-    echo "    [warn] no .ttf files found in $repo_dir"
+    echo "    [warn] no .ttf files found in cloned repository"
   fi
 
   # Refresh font cache on Linux; not needed on macOS.
