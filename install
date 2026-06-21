@@ -83,6 +83,8 @@ setup_macos_deps() {
     zsh-history-substring-search \
     zsh-vi-mode \
     wezterm
+
+  install_wezterm_fonts
 }
 
 setup_linux_deps() {
@@ -113,6 +115,8 @@ setup_linux_deps() {
       brew install wezterm/wezterm-linuxbrew/wezterm
     fi
 
+    install_wezterm_fonts
+
     # Powerlevel10k may not be in Linuxbrew; try it, fall back to pacman
     if brew list powerlevel10k &>/dev/null; then
       echo "    [skip] powerlevel10k is already installed via Homebrew"
@@ -139,6 +143,79 @@ setup_linux_deps() {
     zsh-history-substring-search \
     pkgfile \
     wezterm
+
+  install_wezterm_fonts
+}
+
+# =============================================================================
+# WezTerm fonts
+# =============================================================================
+
+install_wezterm_fonts() {
+  # FiraCode Nerd Font is available via Homebrew cask on macOS and Linuxbrew.
+  if command -v brew &>/dev/null; then
+    if brew list --cask font-fira-code-nerd-font &>/dev/null; then
+      echo "    [skip] font-fira-code-nerd-font is already installed"
+    else
+      echo "    [brew] installing font-fira-code-nerd-font"
+      if brew install --cask font-fira-code-nerd-font; then
+        INSTALLED_OTHER+=("font-fira-code-nerd-font")
+      else
+        echo "    [warn] failed to install font-fira-code-nerd-font via brew"
+      fi
+    fi
+  fi
+
+  # Fira Code iScript is not packaged by Homebrew, so install it manually.
+  install_fira_code_iscipt
+}
+
+install_fira_code_iscipt() {
+  local font_dir
+  local repo_dir="$HOME/.local/share/fira-code-iscipt"
+
+  if [[ "$OS" == "Darwin" ]]; then
+    font_dir="$HOME/Library/Fonts"
+  else
+    font_dir="$HOME/.local/share/fonts"
+  fi
+
+  if fc-list 2>/dev/null | grep -qi "Fira Code iScript"; then
+    echo "    [skip] Fira Code iScript is already installed"
+    return 0
+  fi
+
+  if [[ -d "$repo_dir" ]]; then
+    rm -rf "$repo_dir"
+  fi
+
+  echo "    [git] cloning Fira Code iScript into $repo_dir"
+  if ! git clone --depth 1 https://github.com/kencrocken/FiraCode_iScript.git "$repo_dir"; then
+    echo "    [warn] failed to clone Fira Code iScript repository"
+    return 1
+  fi
+
+  mkdir -p "$font_dir"
+  local copied=0
+  local ttf
+  for ttf in "$repo_dir"/*.ttf; do
+    if [[ -f "$ttf" ]]; then
+      cp "$ttf" "$font_dir/"
+      ((copied++))
+    fi
+  done
+
+  if [[ $copied -gt 0 ]]; then
+    echo "    [ok] installed $copied Fira Code iScript font files to $font_dir"
+    INSTALLED_OTHER+=("Fira Code iScript")
+  else
+    echo "    [warn] no .ttf files found in $repo_dir"
+  fi
+
+  # Refresh font cache on Linux; not needed on macOS.
+  if [[ "$OS" == "Linux" ]] && command -v fc-cache &>/dev/null; then
+    fc-cache -f "$font_dir" &>/dev/null || true
+  fi
 }
 
 # =============================================================================
@@ -251,6 +328,41 @@ link_dotfiles() {
     echo "    [skip] .zshrc.local already exists, leaving untouched"
     SKIPPED_OTHER+=("~/.zshrc.local template")
   fi
+}
+
+# =============================================================================
+# WezTerm config symlink
+# =============================================================================
+
+link_wezterm_config() {
+  local wezterm_dir="$HOME/.config/wezterm"
+  local wezterm_src="$REPO_DIR/wezterm/wezterm.lua"
+
+  if [[ ! -e "$wezterm_src" ]]; then
+    echo "    [warn] wezterm config source not found: $wezterm_src"
+    return
+  fi
+
+  mkdir -p "$wezterm_dir"
+
+  if [[ -L "$wezterm_dir/wezterm.lua" ]]; then
+    local current_src
+    current_src="$(readlink "$wezterm_dir/wezterm.lua")"
+    if [[ "$current_src" == "$wezterm_src" ]]; then
+      echo "    [skip] $wezterm_dir/wezterm.lua is already linked to this config"
+      SKIPPED_OTHER+=("wezterm config")
+      return
+    fi
+    rm "$wezterm_dir/wezterm.lua"
+  elif [[ -e "$wezterm_dir/wezterm.lua" ]]; then
+    local backup="$wezterm_dir/wezterm.lua.backup.$(date +%Y%m%d%H%M%S)"
+    echo "    [backup] $wezterm_dir/wezterm.lua -> $backup"
+    mv "$wezterm_dir/wezterm.lua" "$backup"
+  fi
+
+  ln -s "$wezterm_src" "$wezterm_dir/wezterm.lua"
+  echo "    [link] $wezterm_dir/wezterm.lua -> $wezterm_src"
+  INSTALLED_OTHER+=("wezterm config")
 }
 
 # =============================================================================
@@ -480,6 +592,7 @@ run_install() {
   install_zsh_fzf_history_search
 
   link_dotfiles
+  link_wezterm_config
   change_default_shell
 
   if prompt_custom_nvim; then
@@ -622,6 +735,9 @@ run_undo() {
   echo "==> Removing custom Neovim profiles"
   remove_custom_neovim_profiles
 
+  echo "==> Removing WezTerm config symlink"
+  remove_symlink_if_managed "$HOME/.config/wezterm/wezterm.lua" "$REPO_DIR/wezterm/wezterm.lua"
+
   echo "==> Removing ~/.zshrc.local template if unchanged"
   remove_zshrc_local_if_template
 
@@ -648,6 +764,7 @@ check_install_status() {
   [[ -f "$HOME/.config/Lazy/lua/config/lazy.lua" ]] || ((missing++))
   [[ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]]          || ((missing++))
   [[ -f "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/zsh-fzf-history-search/zsh-fzf-history-search.plugin.zsh" ]] || ((missing++))
+  [[ -L "$HOME/.config/wezterm/wezterm.lua" ]] || ((missing++))
 
   return "$missing"
 }

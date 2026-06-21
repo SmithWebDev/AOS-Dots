@@ -7,6 +7,8 @@ Zsh configuration for macOS and Linux, both using Powerlevel10k.
 ```text
 .
 ├── install           # Bootstrap script
+├── wezterm/
+│   └── wezterm.lua   # Shared WezTerm config (macOS + Linux)
 ├── macos/
 │   ├── .zshrc
 │   ├── .p10k.zsh
@@ -52,6 +54,9 @@ To suppress the WezTerm launch, set `DOTFILES_NO_WEZTERM=1` before running the i
   - `zsh-syntax-highlighting`, `zsh-autosuggestions`, `zsh-history-substring-search`, `zsh-vi-mode`
   - `zsh-fzf-history-search` (cloned into `$ZSH_CUSTOM/plugins/zsh-fzf-history-search`)
   - `wezterm`
+  - `FiraCode Nerd Font` and `Fira Code iScript` fonts
+
+The unified WezTerm config lives in `wezterm/wezterm.lua` and is symlinked to `~/.config/wezterm/wezterm.lua`.
 
 ## Neovim / LazyVim
 
