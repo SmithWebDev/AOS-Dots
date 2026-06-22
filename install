@@ -118,7 +118,7 @@ setup_deps_for_mode() {
       fi
       eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
 
-      install_with_brew $pkgs
+      install_with_brew ${=pkgs}
 
       if [[ "$mode" != "partial" ]]; then
         install_wezterm_fonts
@@ -135,7 +135,7 @@ setup_deps_for_mode() {
         # Filter out macOS-only casks that are not available on Linuxbrew.
         local linux_pkgs=()
         local pkg
-        for pkg in $pkgs; do
+        for pkg in ${=pkgs}; do
           case "$pkg" in
             rectangle|rectangle-pro|docker|codex|claude-code)
               echo "    [skip] $pkg is macOS-only; not installing on Linux"
