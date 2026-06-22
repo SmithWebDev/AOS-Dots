@@ -229,11 +229,6 @@ install_fira_code_iscipt() {
     font_dir="$HOME/.local/share/fonts"
   fi
 
-  if command -v fc-list &>/dev/null && fc-list 2>/dev/null | grep -qi "Fira Code iScript"; then
-    echo "    [skip] Fira Code iScript is already installed"
-    return 0
-  fi
-
   # Create the font directory early so we can verify it is writable.
   if ! mkdir -p "$font_dir"; then
     echo "    [warn] cannot create font directory $font_dir (check ownership/permissions)"
@@ -243,6 +238,14 @@ install_fira_code_iscipt() {
   if [[ ! -w "$font_dir" ]]; then
     echo "    [warn] font directory $font_dir is not writable (check ownership/permissions)"
     return 1
+  fi
+
+  # Skip if any iScript/iCursive font files are already present.
+  local existing_font
+  existing_font="$(find "$font_dir" -maxdepth 1 -type f \( -iname "*iscript*" -o -iname "*icursive*" \) -print -quit 2>/dev/null)"
+  if [[ -n "$existing_font" ]]; then
+    echo "    [skip] Fira Code iScript font already present ($existing_font)"
+    return 0
   fi
 
   # Install fonts from both repositories, using temporary directories.
