@@ -594,10 +594,20 @@ launch_wezterm() {
   fi
 
   echo "==> Launching WezTerm with the new zsh configuration"
-  if wezterm start --always-new-process -- zsh -l; then
-    echo "    [ok] WezTerm launched"
+
+  if [[ ! -f "$HOME/.p10k.zsh" ]]; then
+    echo "==> Powerlevel10k not yet configured; starting p10k configure wizard in WezTerm"
+    if wezterm start --always-new-process -- zsh -l -c 'p10k configure; exec zsh -l'; then
+      echo "    [ok] WezTerm launched with p10k configure"
+    else
+      echo "    [warn] WezTerm launch failed; run manually: p10k configure"
+    fi
   else
-    echo "    [warn] WezTerm launch failed; run manually: wezterm start -- zsh -l"
+    if wezterm start --always-new-process -- zsh -l; then
+      echo "    [ok] WezTerm launched"
+    else
+      echo "    [warn] WezTerm launch failed; run manually: wezterm start -- zsh -l"
+    fi
   fi
 }
 
