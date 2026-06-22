@@ -43,20 +43,23 @@ Running `./install` again later will:
 
 To suppress the WezTerm launch, set `DOTFILES_NO_WEZTERM=1` before running the installer.
 
-## Dependency behavior
+## Installation modes
 
-- **macOS**: uses Homebrew
-- **Linux**: prefers Linuxbrew if installed, otherwise falls back to `pacman`
-- Already-installed items are skipped
-- Installs:
-  - `zsh`, `neovim`, `fzf`, `mise`, `gh`
-  - `powerlevel10k` (macOS) or `zsh-theme-powerlevel10k` (Linux fallback)
-  - `zsh-syntax-highlighting`, `zsh-autosuggestions`, `zsh-history-substring-search`, `zsh-vi-mode`
-  - `zsh-fzf-history-search` (cloned into `$ZSH_CUSTOM/plugins/zsh-fzf-history-search`)
-  - `wezterm`
-  - `FiraCode Nerd Font` and `Fira Code iScript` fonts
+When you run `./install`, you choose one of three modes:
 
-The unified WezTerm config lives in `wezterm/wezterm.lua` and is symlinked to `~/.config/wezterm/wezterm.lua`.
+1. **Partial** — minimal work environment
+   - `gh`, `git`, `curl`, `zsh`, `node`, `python`, `pnpm`, `uv`, `rectangle`, `rectangle-pro`
+   - Plus Oh My Zsh, zsh plugins, and dotfile symlinks
+
+2. **Full** — development environment
+   - Everything in **Partial**
+   - Plus `docker`, `wezterm`, `neovim`, LazyVim, WezTerm fonts/config, and custom Neovim profile setup
+
+3. **aos setup** — full environment plus AI/networking tools
+   - Everything in **Full**
+   - Plus `codex`, `claude-code`, `ollama`, `tailscale`, `openclaw-cli`, `hermes-agent`
+
+On Linux, macOS-only casks (`rectangle`, `rectangle-pro`, `docker`, `codex`, `claude-code`) are skipped with a note.
 
 ## Neovim / LazyVim
 

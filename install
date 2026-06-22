@@ -22,6 +22,30 @@ INSTALLED_OTHER=()
 SKIPPED_OTHER=()
 
 # =============================================================================
+# Installation mode selection
+# =============================================================================
+
+prompt_install_mode() {
+  local answer=""
+  while true; do
+    cat <<EOF
+==> Select installation mode:
+    1) Full installation
+    2) Partial installation
+    3) aos setup installation
+EOF
+    printf "==> Enter choice [1/2/3]: "
+    read -r answer
+    case "$answer" in
+      1) echo "full"; return 0 ;;
+      2) echo "partial"; return 0 ;;
+      3) echo "aos"; return 0 ;;
+      *) echo "Please answer 1, 2, or 3." ;;
+    esac
+  done
+}
+
+# =============================================================================
 # Dependency installation
 # =============================================================================
 
@@ -31,13 +55,16 @@ install_with_brew() {
     if brew list "$pkg" &>/dev/null || brew list --cask "$pkg" &>/dev/null; then
       echo "    [skip] $pkg is already installed"
       SKIPPED_BREW+=("$pkg")
+      continue
+    fi
+
+    echo "    [brew] installing $pkg"
+    if brew install "$pkg"; then
+      INSTALLED_BREW+=("$pkg")
+    elif brew install --cask "$pkg"; then
+      INSTALLED_BREW+=("$pkg")
     else
-      echo "    [brew] installing $pkg"
-      if brew install "$pkg"; then
-        INSTALLED_BREW+=("$pkg")
-      else
-        echo "    [warn] failed to install $pkg via brew"
-      fi
+      echo "    [warn] failed to install $pkg via brew (formula or cask)"
     fi
   done
 }
@@ -64,87 +91,109 @@ install_with_pacman() {
   fi
 }
 
-setup_macos_deps() {
-  if ! command -v brew &>/dev/null; then
-    echo "==> Homebrew not found. Installing..."
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  fi
-  eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
+# =============================================================================
+# Mode-specific package lists
+# =============================================================================
 
-  install_with_brew \
-    zsh \
-    neovim \
-    mise \
-    fzf \
-    gh \
-    powerlevel10k \
-    zsh-syntax-highlighting \
-    zsh-autosuggestions \
-    zsh-history-substring-search \
-    zsh-vi-mode \
-    wezterm
-
-  install_wezterm_fonts
+get_mode_packages() {
+  local mode="$1"
+  case "$mode" in
+    partial) echo "gh git curl zsh node python pnpm uv rectangle rectangle-pro" ;;
+    full)    echo "gh git curl zsh node python pnpm uv rectangle rectangle-pro docker wezterm neovim" ;;
+    aos)     echo "gh git curl zsh node python pnpm uv rectangle rectangle-pro docker wezterm neovim codex claude-code ollama tailscale openclaw-cli hermes-agent" ;;
+    *)       return 1 ;;
+  esac
 }
 
-setup_linux_deps() {
-  local brew_cmd
-  brew_cmd="$HOME/.linuxbrew/bin/brew"
+setup_deps_for_mode() {
+  local mode="$1"
+  local pkgs
+  pkgs="$(get_mode_packages "$mode")"
 
-  # Prefer Linuxbrew if installed
-  if [[ -x "$brew_cmd" ]]; then
-    echo "==> Linuxbrew found. Using Homebrew for dependencies."
-    eval "$("$brew_cmd" shellenv)"
-    install_with_brew \
-      zsh \
-      neovim \
-      mise \
-      fzf \
-      gh \
-      zsh-syntax-highlighting \
-      zsh-autosuggestions \
-      zsh-history-substring-search \
-      zsh-vi-mode
-
-    # WezTerm requires a dedicated Linuxbrew tap.
-    if brew list wezterm &>/dev/null; then
-      echo "    [skip] wezterm is already installed via Homebrew"
-    else
-      echo "    [brew] tapping wezterm/wezterm-linuxbrew and installing wezterm"
-      brew tap wezterm/wezterm-linuxbrew
-      brew install wezterm/wezterm-linuxbrew/wezterm
-    fi
-
-    install_wezterm_fonts
-
-    # Powerlevel10k may not be in Linuxbrew; try it, fall back to pacman
-    if brew list powerlevel10k &>/dev/null; then
-      echo "    [skip] powerlevel10k is already installed via Homebrew"
-    else
-      echo "    [brew] installing powerlevel10k"
-      if brew install powerlevel10k; then
-        return 0
-      else
-        echo "    [warn] powerlevel10k install via Homebrew failed; falling back to pacman"
+  case "$OS" in
+    Darwin)
+      if ! command -v brew &>/dev/null; then
+        echo "==> Homebrew not found. Installing..."
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
       fi
-    fi
-  else
-    echo "==> Linuxbrew not found. Using pacman as fallback."
-  fi
+      eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /usr/local/bin/brew shellenv)"
 
-  # Fallback / completion of p10k
-  install_with_pacman \
-    zsh \
-    neovim \
-    fzf \
-    zsh-theme-powerlevel10k \
-    zsh-syntax-highlighting \
-    zsh-autosuggestions \
-    zsh-history-substring-search \
-    pkgfile \
-    wezterm
+      install_with_brew $pkgs
 
-  install_wezterm_fonts
+      if [[ "$mode" != "partial" ]]; then
+        install_wezterm_fonts
+      fi
+      ;;
+
+    Linux)
+      local brew_cmd="$HOME/.linuxbrew/bin/brew"
+
+      if [[ -x "$brew_cmd" ]]; then
+        echo "==> Linuxbrew found. Using Homebrew for dependencies."
+        eval "$("$brew_cmd" shellenv)"
+
+        # Filter out macOS-only casks that are not available on Linuxbrew.
+        local linux_pkgs=()
+        local pkg
+        for pkg in $pkgs; do
+          case "$pkg" in
+            rectangle|rectangle-pro|docker|codex|claude-code)
+              echo "    [skip] $pkg is macOS-only; not installing on Linux"
+              ;;
+            wezterm)
+              if brew list wezterm &>/dev/null; then
+                echo "    [skip] wezterm is already installed via Homebrew"
+              else
+                echo "    [brew] tapping wezterm/wezterm-linuxbrew and installing wezterm"
+                brew tap wezterm/wezterm-linuxbrew
+                brew install wezterm/wezterm-linuxbrew/wezterm
+                INSTALLED_BREW+=("wezterm")
+              fi
+              ;;
+            *)
+              linux_pkgs+=("$pkg")
+              ;;
+          esac
+        done
+
+        install_with_brew "${linux_pkgs[@]}"
+
+        if [[ "$mode" != "partial" ]]; then
+          install_wezterm_fonts
+        fi
+
+        # Powerlevel10k may not be in Linuxbrew; try it, fall back to pacman.
+        if brew list powerlevel10k &>/dev/null; then
+          echo "    [skip] powerlevel10k is already installed via Homebrew"
+        else
+          echo "    [brew] installing powerlevel10k"
+          if brew install powerlevel10k; then
+            return 0
+          else
+            echo "    [warn] powerlevel10k install via Homebrew failed; falling back to pacman"
+          fi
+        fi
+      else
+        echo "==> Linuxbrew not found. Using pacman as fallback."
+      fi
+
+      # Pacman fallback / completion of p10k.
+      install_with_pacman \
+        zsh \
+        neovim \
+        fzf \
+        zsh-theme-powerlevel10k \
+        zsh-syntax-highlighting \
+        zsh-autosuggestions \
+        zsh-history-substring-search \
+        pkgfile \
+        wezterm
+
+      if [[ "$mode" != "partial" ]]; then
+        install_wezterm_fonts
+      fi
+      ;;
+  esac
 }
 
 # =============================================================================
@@ -533,6 +582,7 @@ write_report() {
     echo ""
     echo "- **Date:** $timestamp"
     echo "- **OS:** $OS"
+    echo "- **Installation mode:** ${INSTALL_MODE:-unknown}"
     echo ""
     echo "## Installed packages and tools"
     echo ""
@@ -578,10 +628,14 @@ write_report() {
     echo "## Additional configuration required"
     echo ""
     echo "1. **\`~/.zshrc.local\`** — review and edit machine-specific secrets (API keys, tokens, etc.)."
-    echo "2. **\`mise\`** — install language runtimes, e.g. \`mise use -g ruby@latest\` or \`mise use -g node@lts\`."
+    if [[ "${INSTALL_MODE:-}" != "partial" ]]; then
+      echo "2. **\`mise\`** — install language runtimes, e.g. \`mise use -g ruby@latest\` or \`mise use -g node@lts\`."
+    fi
     echo "3. **\`gh\`** — run \`gh auth login\` to authenticate with GitHub."
-    echo "4. **\`wezterm\`** — if the prompt looks broken, install and configure a Nerd Font in WezTerm preferences."
-    echo "5. **Neovim custom profiles** — optional; re-run \`./install\` or edit \`~/.zshrc.d/nvim-custom.zsh\`."
+    if [[ "${INSTALL_MODE:-}" != "partial" ]]; then
+      echo "4. **\`wezterm\`** — if the prompt looks broken, install and configure a Nerd Font in WezTerm preferences."
+      echo "5. **Neovim custom profiles** — optional; re-run \`./install\` or edit \`~/.zshrc.d/nvim-custom.zsh\`."
+    fi
     echo ""
     echo "## Optional next steps"
     echo ""
@@ -635,13 +689,50 @@ launch_wezterm() {
 # =============================================================================
 
 run_install() {
+  local mode="$1"
+
+  case "$mode" in
+    full)    run_install_full ;;
+    partial) run_install_partial ;;
+    aos)     run_install_aos ;;
+    *)       echo "Unknown installation mode: $mode"; exit 1 ;;
+  esac
+}
+
+run_install_partial() {
+  echo "==> Partial installation selected"
+
+  setup_deps_for_mode partial
+
+  install_oh_my_zsh
+  install_zsh_fzf_history_search
+
+  link_dotfiles
+  change_default_shell
+
+  local report_file="$REPO_DIR/INSTALL_REPORT.md"
+  write_report "$report_file"
+
+  echo "==> Done. Start a new zsh shell to load the new configuration."
+  echo "==> See $report_file for a full installation summary."
+}
+
+run_install_full() {
+  echo "==> Full installation selected"
+  _run_common_install full
+}
+
+run_install_aos() {
+  echo "==> aos setup installation selected"
+  _run_common_install aos
+}
+
+_run_common_install() {
+  local mode="${1:-full}"
+
   echo "==> Installing dotfiles for $OS"
 
-  echo "==> Checking dependencies"
-  case "$OS" in
-    Darwin) setup_macos_deps ;;
-    Linux)  setup_linux_deps ;;
-  esac
+  setup_deps_for_mode "$mode"
 
   echo "==> Installing LazyVim"
   install_lazyvim
@@ -834,10 +925,12 @@ check_install_status() {
 REPORT_FILE="$REPO_DIR/INSTALL_REPORT.md"
 
 if [[ ! -f "$REPORT_FILE" ]]; then
-  run_install
+  INSTALL_MODE="$(prompt_install_mode)"
+  run_install "$INSTALL_MODE"
 elif ! check_install_status "$REPORT_FILE"; then
   echo "==> INSTALL_REPORT.md found, but expected items are missing. Resuming installation..."
-  run_install
+  INSTALL_MODE="$(prompt_install_mode)"
+  run_install "$INSTALL_MODE"
 elif prompt_uninstall; then
   run_undo
 else
