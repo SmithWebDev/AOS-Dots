@@ -34,13 +34,13 @@ prompt_install_mode() {
     2) Partial installation
     3) aos setup installation
 EOF
-    printf &>2 "==> Enter choice [1/2/3]: "
+    printf >&2 "==> Enter choice [1/2/3]: "
     read -r answer
     case "$answer" in
       1) echo "full"; return 0 ;;
       2) echo "partial"; return 0 ;;
       3) echo "aos"; return 0 ;;
-      *) echo &>2 "Please answer 1, 2, or 3." ;;
+      *) echo >&2 "Please answer 1, 2, or 3." ;;
     esac
   done
 }
@@ -97,16 +97,49 @@ install_with_pacman() {
 
 get_mode_packages() {
   local mode="$1"
+  local rectangle_choice="${RECTANGLE_CHOICE:-}"
+  local rectangle_pkgs=""
+
+  if [[ -n "$rectangle_choice" ]]; then
+    rectangle_pkgs="$rectangle_choice"
+  fi
+
   case "$mode" in
-    partial) echo "gh git curl zsh node python pnpm uv rectangle rectangle-pro" ;;
-    full)    echo "gh git curl zsh node python pnpm uv rectangle rectangle-pro docker wezterm neovim" ;;
-    aos)     echo "gh git curl zsh node python pnpm uv rectangle rectangle-pro docker wezterm neovim codex claude-code ollama tailscale openclaw-cli hermes-agent" ;;
+    partial) echo "gh git curl zsh node python pnpm uv $rectangle_pkgs" ;;
+    full)    echo "gh git curl zsh node python pnpm uv $rectangle_pkgs docker wezterm neovim" ;;
+    aos)     echo "gh git curl zsh node python pnpm uv $rectangle_pkgs docker wezterm neovim codex claude-code ollama tailscale openclaw-cli hermes-agent" ;;
     *)       return 1 ;;
   esac
 }
 
+prompt_rectangle_choice() {
+  local answer=""
+  while true; do
+    cat >&2 <<EOF
+==> Select rectangle installation:
+    1) rectangle (free)
+    2) rectangle-pro (requires product key / license)
+    3) skip
+EOF
+    printf >&2 "==> Enter choice [1/2/3]: "
+    read -r answer
+    case "$answer" in
+      1) echo "rectangle"; return 0 ;;
+      2) echo "rectangle-pro"; return 0 ;;
+      3) echo ""; return 0 ;;
+      *) echo >&2 "Please answer 1, 2, or 3." ;;
+    esac
+  done
+}
+
 setup_deps_for_mode() {
   local mode="$1"
+
+  # Ask for rectangle preference on macOS when it has not been set.
+  if [[ "$OS" == "Darwin" && -z "${RECTANGLE_CHOICE:-}" ]]; then
+    RECTANGLE_CHOICE="$(prompt_rectangle_choice)"
+  fi
+
   local pkgs
   pkgs="$(get_mode_packages "$mode")"
 

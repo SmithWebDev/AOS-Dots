@@ -48,7 +48,7 @@ To suppress the WezTerm launch, set `DOTFILES_NO_WEZTERM=1` before running the i
 When you run `./install`, you choose one of three modes:
 
 1. **Partial** — minimal work environment
-   - `gh`, `git`, `curl`, `zsh`, `node`, `python`, `pnpm`, `uv`, `rectangle`, `rectangle-pro`
+   - `gh`, `git`, `curl`, `zsh`, `node`, `python`, `pnpm`, `uv`
    - Plus Oh My Zsh, zsh plugins, and dotfile symlinks
 
 2. **Full** — development environment
@@ -58,6 +58,8 @@ When you run `./install`, you choose one of three modes:
 3. **aos setup** — full environment plus AI/networking tools
    - Everything in **Full**
    - Plus `codex`, `claude-code`, `ollama`, `tailscale`, `openclaw-cli`, `hermes-agent`
+
+On macOS, the installer asks whether to install `rectangle` (free), `rectangle-pro` (requires product key / license), or skip it.
 
 On Linux, macOS-only casks (`rectangle`, `rectangle-pro`, `docker`, `codex`, `claude-code`) are skipped with a note.
 
