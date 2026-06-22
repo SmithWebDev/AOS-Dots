@@ -7,6 +7,7 @@ Zsh configuration for macOS and Linux, both using Powerlevel10k.
 ```text
 .
 ├── install           # Bootstrap script
+├── uninstall         # Removes dotfiles and installed packages
 ├── wezterm/
 │   └── wezterm.lua   # Shared WezTerm config (macOS + Linux)
 ├── macos/
@@ -62,6 +63,20 @@ When you run `./install`, you choose one of three modes:
 On macOS, the installer asks whether to install `rectangle` (free), `rectangle-pro` (requires product key / license), or skip it.
 
 On Linux, macOS-only casks (`rectangle`, `rectangle-pro`, `docker`, `codex`, `claude-code`) are skipped with a note.
+
+## Uninstall
+
+To remove the dotfiles system and all packages installed by this script (except `zsh`, Oh My Zsh, and Homebrew itself), run:
+
+```zsh
+./uninstall
+```
+
+You can also run `./install` again and choose the uninstall option when prompted, or use:
+
+```zsh
+./install --uninstall
+```
 
 ## Neovim / LazyVim
 

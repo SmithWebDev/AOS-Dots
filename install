@@ -891,9 +891,159 @@ prompt_uninstall() {
   done
 }
 
+# =============================================================================
+# Report parsing for uninstall
+# =============================================================================
+
+parse_report_section() {
+  local report_file="$1"
+  local section_title="$2"
+  local subsection="$3"
+
+  if [[ ! -f "$report_file" ]]; then
+    return 1
+  fi
+
+  awk -v section="$section_title" -v subsection="$subsection" '
+    BEGIN { in_section = 0; in_subsection = 0 }
+    /^## / { in_section = 0; in_subsection = 0 }
+    $0 == "## " section { in_section = 1; next }
+    in_section && /^### / { in_subsection = 0 }
+    in_section && $0 == "### " subsection { in_subsection = 1; next }
+    in_section && in_subsection && /^- / { print substr($0, 3) }
+  ' "$report_file"
+}
+
+# =============================================================================
+# Package uninstall helpers
+# =============================================================================
+
+uninstall_brew_packages() {
+  local pkgs=("$@")
+  for pkg in "${pkgs[@]}"; do
+    [[ "$pkg" == "zsh" ]] && continue
+
+    if brew list "$pkg" &>/dev/null || brew list --cask "$pkg" &>/dev/null; then
+      echo "    [brew] uninstalling $pkg"
+      if brew uninstall "$pkg" &>/dev/null || brew uninstall --cask "$pkg" &>/dev/null; then
+        echo "    [ok] uninstalled $pkg"
+      else
+        echo "    [warn] failed to uninstall $pkg"
+      fi
+    else
+      echo "    [skip] $pkg is not installed via brew"
+    fi
+  done
+}
+
+uninstall_pacman_packages() {
+  local pkgs=("$@")
+  for pkg in "${pkgs[@]}"; do
+    [[ "$pkg" == "zsh" ]] && continue
+
+    if pacman -Q "$pkg" &>/dev/null; then
+      echo "    [pacman] uninstalling $pkg"
+      if sudo pacman -R --noconfirm "$pkg"; then
+        echo "    [ok] uninstalled $pkg"
+      else
+        echo "    [warn] failed to uninstall $pkg"
+      fi
+    else
+      echo "    [skip] $pkg is not installed via pacman"
+    fi
+  done
+}
+
+uninstall_fonts_from_report() {
+  local other_items=("$@")
+  local item
+
+  for item in "${other_items[@]}"; do
+    case "$item" in
+      "font-fira-code-nerd-font")
+        if brew list --cask font-fira-code-nerd-font &>/dev/null; then
+          echo "    [brew] uninstalling font-fira-code-nerd-font"
+          if brew uninstall --cask font-fira-code-nerd-font &>/dev/null; then
+            echo "    [ok] uninstalled font-fira-code-nerd-font"
+          else
+            echo "    [warn] failed to uninstall font-fira-code-nerd-font"
+          fi
+        else
+          echo "    [skip] font-fira-code-nerd-font is not installed"
+        fi
+        ;;
+
+      "Fira Code iScript")
+        local font_dir
+        if [[ "$OS" == "Darwin" ]]; then
+          font_dir="$HOME/Library/Fonts"
+        else
+          font_dir="$HOME/.local/share/fonts"
+        fi
+
+        if [[ -d "$font_dir" ]]; then
+          local removed=0
+          local font_file
+          while IFS= read -r -d '' font_file; do
+            rm "$font_file"
+            echo "    [removed] $font_file"
+            ((removed++))
+          done < <(find "$font_dir" -maxdepth 1 -type f \( -iname "*iscript*" -o -iname "*icursive*" \) -print0 2>/dev/null)
+
+          if [[ $removed -eq 0 ]]; then
+            echo "    [skip] no Fira Code iScript files found in $font_dir"
+          fi
+        fi
+        ;;
+    esac
+  done
+}
+
+# =============================================================================
+# Undo / uninstall path
+# =============================================================================
+
 run_undo() {
+  local report_file="$REPO_DIR/INSTALL_REPORT.md"
   echo "==> INSTALL_REPORT.md found. Removing dotfiles system..."
 
+  # ---------------------------------------------------------------------------
+  # Remove installed packages (preserve zsh, Homebrew, and Oh My Zsh)
+  # ---------------------------------------------------------------------------
+  if [[ -f "$report_file" ]]; then
+    echo "==> Removing installed packages"
+
+    local brew_pkgs=()
+    while IFS= read -r pkg; do
+      brew_pkgs+=("$pkg")
+    done < <(parse_report_section "$report_file" "Installed packages and tools" "Homebrew / Linuxbrew")
+
+    local pacman_pkgs=()
+    while IFS= read -r pkg; do
+      pacman_pkgs+=("$pkg")
+    done < <(parse_report_section "$report_file" "Installed packages and tools" "Pacman")
+
+    local other_items=()
+    while IFS= read -r item; do
+      other_items+=("$item")
+    done < <(parse_report_section "$report_file" "Installed packages and tools" "Other")
+
+    if [[ ${#brew_pkgs[@]} -gt 0 ]]; then
+      uninstall_brew_packages "${brew_pkgs[@]}"
+    fi
+
+    if [[ ${#pacman_pkgs[@]} -gt 0 ]]; then
+      uninstall_pacman_packages "${pacman_pkgs[@]}"
+    fi
+
+    uninstall_fonts_from_report "${other_items[@]}"
+  else
+    echo "    [warn] $report_file not found; skipping package removal"
+  fi
+
+  # ---------------------------------------------------------------------------
+  # Remove managed dotfiles and configurations
+  # ---------------------------------------------------------------------------
   echo "==> Removing dotfile symlinks"
   remove_symlink_if_managed "$HOME/.zshrc"    "$SRC/.zshrc"
   remove_symlink_if_managed "$HOME/.p10k.zsh" "$SRC/.p10k.zsh"
@@ -906,13 +1056,7 @@ run_undo() {
     echo "    [skip] $HOME/.config/Lazy not found"
   fi
 
-  echo "==> Removing Oh My Zsh"
-  if [[ -d "$HOME/.oh-my-zsh" ]]; then
-    rm -rf "$HOME/.oh-my-zsh"
-    echo "    [removed] $HOME/.oh-my-zsh"
-  else
-    echo "    [skip] $HOME/.oh-my-zsh not found"
-  fi
+  echo "==> Preserving Oh My Zsh (per uninstall policy)"
 
   echo "==> Removing zsh-fzf-history-search"
   remove_zsh_fzf_history_search
@@ -927,10 +1071,10 @@ run_undo() {
   remove_zshrc_local_if_template
 
   echo "==> Removing installation report"
-  rm -f "$REPO_DIR/INSTALL_REPORT.md"
+  rm -f "$report_file"
 
   echo "==> Done. Dotfiles system removed."
-  echo "==> NOTE: Homebrew / pacman packages were NOT removed."
+  echo "==> NOTE: Installed packages have been uninstalled. zsh, Oh My Zsh, and Homebrew itself were preserved."
   echo "==> NOTE: Default shell was NOT reverted. Run 'chsh -s /bin/bash' (or your preferred shell) manually if desired."
 }
 
@@ -959,6 +1103,20 @@ check_install_status() {
 # =============================================================================
 
 REPORT_FILE="$REPO_DIR/INSTALL_REPORT.md"
+FORCE_UNINSTALL=0
+
+# Parse command-line arguments.
+for arg in "$@"; do
+  case "$arg" in
+    --uninstall|-u) FORCE_UNINSTALL=1 ;;
+    *) echo "Unknown option: $arg"; exit 1 ;;
+  esac
+done
+
+if [[ "$FORCE_UNINSTALL" -eq 1 ]]; then
+  run_undo
+  exit 0
+fi
 
 if [[ ! -f "$REPORT_FILE" ]]; then
   INSTALL_MODE="$(prompt_install_mode)"

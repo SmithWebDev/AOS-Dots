@@ -1,0 +1,8 @@
+#!/usr/bin/env zsh
+# Uninstall wrapper for the dotfiles installer.
+# Runs the install script in forced uninstall mode.
+
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+exec "$SCRIPT_DIR/install" --uninstall "$@"
