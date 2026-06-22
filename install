@@ -28,19 +28,19 @@ SKIPPED_OTHER=()
 prompt_install_mode() {
   local answer=""
   while true; do
-    cat <<EOF
+    cat >&2 <<EOF
 ==> Select installation mode:
     1) Full installation
     2) Partial installation
     3) aos setup installation
 EOF
-    printf "==> Enter choice [1/2/3]: "
+    printf &>2 "==> Enter choice [1/2/3]: "
     read -r answer
     case "$answer" in
       1) echo "full"; return 0 ;;
       2) echo "partial"; return 0 ;;
       3) echo "aos"; return 0 ;;
-      *) echo "Please answer 1, 2, or 3." ;;
+      *) echo &>2 "Please answer 1, 2, or 3." ;;
     esac
   done
 }
