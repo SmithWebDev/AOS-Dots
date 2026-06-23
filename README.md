@@ -60,6 +60,14 @@ When you run `./install`, you choose one of three modes:
    - Everything in **Full**
    - Plus `codex`, `claude-code`, `ollama`, `tailscale`, `openclaw-cli`, `hermes-agent`
 
+Skip the interactive menu by passing `--mode`:
+
+```zsh
+./install --mode partial
+./install --mode full
+./install --mode aos
+```
+
 On macOS, the installer asks whether to install `rectangle` (free), `rectangle-pro` (requires product key / license), or skip it.
 
 On Linux, macOS-only casks (`rectangle`, `rectangle-pro`, `docker`, `codex`, `claude-code`) are skipped with a note.

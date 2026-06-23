@@ -1113,12 +1113,31 @@ check_install_status() {
 
 REPORT_FILE="$REPO_DIR/INSTALL_REPORT.md"
 FORCE_UNINSTALL=0
+INSTALL_MODE=""
 
 # Parse command-line arguments.
-for arg in "$@"; do
-  case "$arg" in
-    --uninstall|-u) FORCE_UNINSTALL=1 ;;
-    *) echo "Unknown option: $arg"; exit 1 ;;
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --uninstall|-u)
+      FORCE_UNINSTALL=1
+      shift
+      ;;
+    --mode)
+      if [[ -z "${2:-}" ]]; then
+        echo "Error: --mode requires an argument (partial, full, or aos)" >&2
+        exit 1
+      fi
+      case "$2" in
+        partial|full|aos) INSTALL_MODE="$2" ;;
+        *) echo "Error: unknown mode '$2'. Use partial, full, or aos." >&2; exit 1 ;;
+      esac
+      shift 2
+      ;;
+    *)
+      echo "Unknown option: $1"
+      echo "Usage: $0 [--mode partial|full|aos] [--uninstall|-u]"
+      exit 1
+      ;;
   esac
 done
 
@@ -1127,12 +1146,15 @@ if [[ "$FORCE_UNINSTALL" -eq 1 ]]; then
   exit 0
 fi
 
-if [[ ! -f "$REPORT_FILE" ]]; then
+# Determine mode: explicit flag wins; otherwise prompt interactively.
+if [[ -z "$INSTALL_MODE" ]]; then
   INSTALL_MODE="$(prompt_install_mode)"
+fi
+
+if [[ ! -f "$REPORT_FILE" ]]; then
   run_install "$INSTALL_MODE"
 elif ! check_install_status "$REPORT_FILE"; then
   echo "==> INSTALL_REPORT.md found, but expected items are missing. Resuming installation..."
-  INSTALL_MODE="$(prompt_install_mode)"
   run_install "$INSTALL_MODE"
 elif prompt_uninstall; then
   run_undo
