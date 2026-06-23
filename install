@@ -324,12 +324,21 @@ install_fira_code_iscipt() {
 
   if [[ $copied -gt 0 ]]; then
     echo "    [ok] installed $copied Fira Code iScript font files to $font_dir"
-    INSTALLED_OTHER+=("Fira Code iScript")
+
+    # Verify the files are actually readable in the destination directory.
+    local installed_count
+    installed_count="$(find "$font_dir" -maxdepth 1 -type f \( -iname "*iscript*" -o -iname "*icursive*" \) -print 2>/dev/null | wc -l | tr -d ' ')"
+    if [[ "$installed_count" -gt 0 ]]; then
+      echo "    [ok] verified $installed_count iScript/iCursive font file(s) in $font_dir"
+      INSTALLED_OTHER+=("Fira Code iScript / iCursive fonts")
+    else
+      echo "    [warn] files were copied but no iScript/iCursive fonts are readable in $font_dir"
+    fi
   else
     echo "    [warn] no .ttf/.otf files found in cloned repositories"
   fi
 
-  # Refresh font cache on Linux; not needed on macOS.
+  # Refresh font cache on Linux; macOS picks up fonts on next app launch.
   if [[ "$OS" == "Linux" ]] && command -v fc-cache &>/dev/null; then
     fc-cache -f "$font_dir" &>/dev/null || true
   fi
@@ -973,7 +982,7 @@ uninstall_fonts_from_report() {
         fi
         ;;
 
-      "Fira Code iScript")
+      "Fira Code iScript"|"Fira Code iScript / iCursive fonts")
         local font_dir
         if [[ "$OS" == "Darwin" ]]; then
           font_dir="$HOME/Library/Fonts"
