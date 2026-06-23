@@ -57,7 +57,6 @@ plugins=(
   colored-man-pages
   colorize
   dash
-  elixir
   git
   fzf
   extract
