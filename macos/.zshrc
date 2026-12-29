@@ -176,6 +176,15 @@ function r() { rails "$@"; }
 # Rails routes grep
 function rrg() { rails routes | grep "$@"; }
 
+# New Rails app: create it, enter it, open it in Phoenix
+function rn() {
+  if (( $# == 0 )); then
+    print -u2 "usage: rn <app-name>"
+    return 1
+  fi
+  rails new "$1" && cd "$1" && NVIM_APPNAME=Phoenix nvim .
+}
+
 # Ruby gem pristine with argument
 function gpristine() { gem pristine "$@"; }
 
@@ -201,6 +210,15 @@ alias nvlc="cd ~/.config/Lazy && NVIM_APPNAME=Lazy nvim"
 alias nvLc="NVIM_APPNAME=Lazy nvim ~/.config/Lazy/"
 alias nvl="NVIM_APPNAME=Lazy nvim"
 
+alias nvsc="cd ~/.config/Sankofa && NVIM_APPNAME=Sankofa nvim"
+alias nvSc="NVIM_APPNAME=Sankofa nvim ~/.config/Sankofa/"
+alias nvs="NVIM_APPNAME=Sankofa nvim"
+
+# Phoenix
+alias nvpc="cd ~/.config/Phoenix && NVIM_APPNAME=Phoenix nvim"
+alias nvPc="NVIM_APPNAME=Phoenix nvim ~/.config/Phoenix/"
+alias nvp="NVIM_APPNAME=Phoenix nvim"
+
 function nv() {
   # LazyVim is installed under NVIM_APPNAME=Lazy (~/.config/Lazy).
   # ~/.config/nvim remains the blank/minimal default config.
@@ -216,7 +234,7 @@ function nv() {
     fi
   done
 
-  local items=('Lazy' 'default' "${deduped[@]}")
+  local items=('Sankofa' 'Phoenix' 'Lazy' 'default' "${deduped[@]}")
   local config
   config=$(printf "%s\n" "${items[@]}" | fzf \
     --prompt="Neovim Config >> " \
@@ -226,11 +244,11 @@ function nv() {
     --exit-0)
 
   if [[ -z $config ]]; then
-    config="Lazy"
+    config="Sankofa"
   fi
 
   if [[ $config == 'default' ]]; then
-    config=""
+    config="Lazy"
   fi
 
   NVIM_APPNAME=$config nvim "$@"
@@ -257,7 +275,7 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
 fi
 
 # Powerlevel10k theme
-source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
+# source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
 
 # To customize prompt, run `p10k configure` or edit ~/.p10k.zsh.
 [[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
@@ -277,3 +295,146 @@ source /opt/homebrew/share/powerlevel10k/powerlevel10k.zsh-theme
 # Use this file for secrets (API keys, tokens, etc.) that should not be
 # committed to version control. Keep it chmod 600.
 [ -f ~/.zshrc.local ] && source ~/.zshrc.local
+
+# OpenClaw Completion
+[ -f "/Users/aos-mm/.openclaw/completions/openclaw.zsh" ] && source "/Users/aos-mm/.openclaw/completions/openclaw.zsh"
+# oMLX: CLI shim path begin
+case ":$PATH:" in
+  *":$HOME/.omlx/bin:"*) ;;
+  *) export PATH="$HOME/.omlx/bin:$PATH" ;;
+esac
+# oMLX: CLI shim path end
+
+# Internal addressing is not published. Set these in ~/.zshrc.local:
+#   AOS_MB_HOST   ssh host for the model server
+#   AOS_MB_IP     its tailnet address
+#   AOS_L3_HOST   ssh host for the dev server
+#   KNOWHERE_ROOT vault root path
+#   AOS_OMLX_KEY  path to the oMLX API key file
+
+# >>> froggeric MLX (${AOS_MB_HOST}) >>>
+# On-demand uncensored Qwen3.6-35B-A3B Heretic MLX on ${AOS_MB_HOST}.
+# It loads ~20 GB on first request; unload when finished.
+froggeric() {
+  local prompt="${*:-Hello}"
+  local payload
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"model":"Qwen3.6-35B-A3B-Uncensored-Heretic-MLX-4bit","messages":[{"role":"user","content":sys.argv[1]}],"max_tokens":256,"temperature":0,"chat_template_kwargs":{"enable_thinking":False}}))' "$prompt") || return 1
+  ssh "${AOS_MB_HOST}" "curl -s --max-time 600 http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @-" <<<"$payload" |
+    python3 -c 'import sys,json; d=json.load(sys.stdin); m=d["choices"][0]["message"]; print(m.get("content") or m.get("reasoning_content") or "")'
+}
+alias froggeric-models='ssh "${AOS_MB_HOST}" "curl -s http://127.0.0.1:8000/v1/models" | jq -r ".data[].id"'
+alias froggeric-unload='ssh "${AOS_MB_HOST}" "launchctl kickstart -k gui/\$(id -u)/com.aos.omlx"'
+froggeric-claude() {
+  ssh -f -N -L 18000:127.0.0.1:8788 "${AOS_MB_HOST}" 2>/dev/null || true
+  omlx launch claude --host 127.0.0.1 --port 18000 \
+    --model Qwen3.6-35B-A3B-Uncensored-Heretic-MLX-4bit \
+    "$@"
+}
+# <<< froggeric MLX <<<
+
+# >>> oMLX models (${AOS_MB_HOST}) >>>
+# qwen          = Qwen3.5-9B-OptiQ-4bit                      aligned base,  6.9 GB
+# gemma         = gemma-4-12B-it-qat-OptiQ-4bit              aligned base,  8.7 GB
+# gemma-heretic = ailexleon--gemma-4-12B-it-qat-uncensored-heretic-mlx-4Bit  6.8 GB
+# hauhau        = TheCluster--Qwen3.5-9B-...-HauhauCS-Aggressive-mxfp4   5.8 GB
+# Each loads on first request and stays resident; unload when finished.
+qwen() {
+  local prompt="${*:-Hello}"
+  local payload
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"model":"Qwen3.5-9B-OptiQ-4bit","messages":[{"role":"user","content":sys.argv[1]}],"max_tokens":256,"temperature":0,"chat_template_kwargs":{"enable_thinking":False}}))' "$prompt") || return 1
+  ssh "${AOS_MB_HOST}" "curl -s --max-time 600 http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @-" <<<"$payload" |
+    python3 -c 'import sys,json; d=json.load(sys.stdin); print("oMLX: "+d["error"]["message"]) if "error" in d else print((lambda m: m.get("content") or m.get("reasoning_content") or "")(d["choices"][0]["message"]))'
+}
+alias qwen-models='ssh "${AOS_MB_HOST}" "curl -s http://127.0.0.1:8000/v1/models" | jq -r ".data[].id"'
+alias qwen-unload='ssh "${AOS_MB_HOST}" "curl -s -X POST http://127.0.0.1:8000/v1/models/Qwen3.5-9B-OptiQ-4bit/unload" | jq -r ".status // ."'
+qwen-claude() {
+  ssh -f -N -L 18001:127.0.0.1:8788 "${AOS_MB_HOST}" 2>/dev/null || true
+  omlx launch claude --host 127.0.0.1 --port 18001 \
+    --model Qwen3.5-9B-OptiQ-4bit \
+    "$@"
+}
+
+gemma() {
+  local prompt="${*:-Hello}"
+  local payload
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"model":"gemma-4-12B-it-qat-OptiQ-4bit","messages":[{"role":"user","content":sys.argv[1]}],"max_tokens":256,"temperature":0}))' "$prompt") || return 1
+  ssh "${AOS_MB_HOST}" "curl -s --max-time 600 http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @-" <<<"$payload" |
+    python3 -c 'import sys,json; d=json.load(sys.stdin); print("oMLX: "+d["error"]["message"]) if "error" in d else print((lambda m: m.get("content") or m.get("reasoning_content") or "")(d["choices"][0]["message"]))'
+}
+alias gemma-models='ssh "${AOS_MB_HOST}" "curl -s http://127.0.0.1:8000/v1/models" | jq -r ".data[].id"'
+alias gemma-unload='ssh "${AOS_MB_HOST}" "curl -s -X POST http://127.0.0.1:8000/v1/models/gemma-4-12B-it-qat-OptiQ-4bit/unload" | jq -r ".status // ."'
+gemma-claude() {
+  ssh -f -N -L 18002:127.0.0.1:8788 "${AOS_MB_HOST}" 2>/dev/null || true
+  omlx launch claude --host 127.0.0.1 --port 18002 \
+    --model gemma-4-12B-it-qat-OptiQ-4bit \
+    "$@"
+}
+
+gemma-heretic() {
+  local prompt="${*:-Hello}"
+  local payload
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"model":"ailexleon--gemma-4-12B-it-qat-uncensored-heretic-mlx-4Bit","messages":[{"role":"user","content":sys.argv[1]}],"max_tokens":256,"temperature":0}))' "$prompt") || return 1
+  ssh "${AOS_MB_HOST}" "curl -s --max-time 600 http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @-" <<<"$payload" |
+    python3 -c 'import sys,json; d=json.load(sys.stdin); print("oMLX: "+d["error"]["message"]) if "error" in d else print((lambda m: m.get("content") or m.get("reasoning_content") or "")(d["choices"][0]["message"]))'
+}
+alias gemma-heretic-models='ssh "${AOS_MB_HOST}" "curl -s http://127.0.0.1:8000/v1/models" | jq -r ".data[].id"'
+alias gemma-heretic-unload='ssh "${AOS_MB_HOST}" "curl -s -X POST http://127.0.0.1:8000/v1/models/ailexleon--gemma-4-12B-it-qat-uncensored-heretic-mlx-4Bit/unload" | jq -r ".status // ."'
+gemma-heretic-claude() {
+  ssh -f -N -L 18003:127.0.0.1:8788 "${AOS_MB_HOST}" 2>/dev/null || true
+  omlx launch claude --host 127.0.0.1 --port 18003 \
+    --model ailexleon--gemma-4-12B-it-qat-uncensored-heretic-mlx-4Bit \
+    "$@"
+}
+
+hauhau() {
+  local prompt="${*:-Hello}"
+  local payload
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"model":"TheCluster--Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-MLX-mxfp4","messages":[{"role":"user","content":sys.argv[1]}],"max_tokens":256,"temperature":0,"chat_template_kwargs":{"enable_thinking":False}}))' "$prompt") || return 1
+  ssh "${AOS_MB_HOST}" "curl -s --max-time 600 http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/json' -d @-" <<<"$payload" |
+    python3 -c 'import sys,json; d=json.load(sys.stdin); print("oMLX: "+d["error"]["message"]) if "error" in d else print((lambda m: m.get("content") or m.get("reasoning_content") or "")(d["choices"][0]["message"]))'
+}
+alias hauhau-models='ssh "${AOS_MB_HOST}" "curl -s http://127.0.0.1:8000/v1/models" | jq -r ".data[].id"'
+alias hauhau-unload='ssh "${AOS_MB_HOST}" "curl -s -X POST http://127.0.0.1:8000/v1/models/TheCluster--Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-MLX-mxfp4/unload" | jq -r ".status // ."'
+hauhau-claude() {
+  ssh -f -N -L 18004:127.0.0.1:8788 "${AOS_MB_HOST}" 2>/dev/null || true
+  omlx launch claude --host 127.0.0.1 --port 18004 \
+    --model TheCluster--Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-MLX-mxfp4 \
+    "$@"
+}
+
+# Claude Code against the local 9B on ${AOS_MB_HOST}. No SSH tunnel or headroom:
+# oMLX serves the Anthropic API natively on the tailnet address and requires
+# the API key. The launch uses `--model sonnet`, not the raw model id: Claude
+# Code's validator rejects an unrecognized id, but accepts a tier alias and
+# resolves it through ANTHROPIC_DEFAULT_SONNET_MODEL to the local model.
+claude-9B() {
+  local key; key=$(tr -d '\n' < "${AOS_OMLX_KEY}")
+  ANTHROPIC_BASE_URL=http://${AOS_MB_IP}:8000 \
+  ANTHROPIC_AUTH_TOKEN="$key" \
+  ANTHROPIC_API_KEY= \
+  ANTHROPIC_DEFAULT_OPUS_MODEL=Qwen3.5-9B-MLX-4bit \
+  ANTHROPIC_DEFAULT_SONNET_MODEL=Qwen3.5-9B-MLX-4bit \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL=Qwen3.5-9B-MLX-4bit \
+  CLAUDE_CODE_SUBAGENT_MODEL=Qwen3.5-9B-MLX-4bit \
+  CLAUDE_CODE_MAX_CONTEXT_TOKENS=131072 \
+  API_TIMEOUT_MS=3000000 \
+  command claude --model sonnet "$@"
+}
+# <<< oMLX models <<<
+
+alias knowhere='cd "${KNOWHERE_ROOT}"'
+
+# >>> aos cowatch >>>
+# Log a co-watching event: cowatch "<Person Name>" "<Show Title>" <episode> [extra args]
+cowatch() {
+  python3 "${KNOWHERE_ROOT}/Infrastructure/cowatch.py" --person "$1" --show "$2" --episode "$3" "${@:4}"
+}
+# <<< aos cowatch <<<
+
+# View ${AOS_L3_HOST}:3000 at http://localhost:3001 (SSH tunnel; Ctrl-C to close)
+alias 3000-l3='ssh -N -o ExitOnForwardFailure=yes -L 3001:127.0.0.1:3000 ${AOS_L3_HOST}'
+
+# Some tools (toggleterm, code_runner, REPLs) send LF (^J) to execute a
+# command. history-substring-search rebinds ^J, so those commands were
+# inserted but never run. Restore LF as Enter.
+bindkey '^J' accept-line

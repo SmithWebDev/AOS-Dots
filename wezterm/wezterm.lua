@@ -1,206 +1,89 @@
+-- WezTerm config bootstrap (local, on the internal disk).
+--
+-- Why this exists: the real config lives in the Knowhere vault on the external
+-- AOS volume:
+--   /Volumes/AOS/Knowhere/Personal/Projects-Personal/Active/Phoenix/wezterm/wezterm.lua
+-- If WezTerm starts before that volume is mounted (this machine restores it
+-- ~80s after boot), a direct symlink makes WezTerm silently fall back to its
+-- built-in defaults: herdr's alt+enter prefix dies (ALT+Enter defaults to
+-- ToggleFullScreen) and every custom binding disappears until Cmd+R.
+--
+-- So: load the vault config (path from vault-path.lua) when it is available and refresh the cache; fall
+-- back to the cache when it is not; fall back to a minimal config if both are
+-- missing. Edit the vault file as usual -- the cache refreshes on next load.
+-- Caveat: WezTerm watches *this* file, so vault-config edits need Cmd+R (or a
+-- touch of this file) to be picked up.
+
 local wezterm = require("wezterm")
 
--- Combine key-table status and clock in the right-status area.
-wezterm.on("update-right-status", function(window, _pane)
-	local key_table = window:active_key_table()
-	local date = wezterm.strftime("%a %b %-d %H:%M ")
+local HOME = os.getenv("HOME") or wezterm.home_dir
+local CACHE = HOME .. "/.config/wezterm/config.cache.lua"
 
-	local segments = {}
-	if key_table then
-		table.insert(segments, { Text = "TABLE: " .. key_table .. "  " })
-	end
-	table.insert(segments, { Text = wezterm.nerdfonts.fa_clock_o .. " " .. date })
-
-	window:set_right_status(wezterm.format(segments))
-end)
-
--- Optional startup layout (disabled by default).
--- Uncomment to maximize and create a bottom pane on launch.
--- wezterm.on("gui-startup", function(cmd)
---   local tab, pane, window = mux.spawn_window(cmd or {})
---   window:gui_window():maximize()
---   local _ = pane:split { direction = "Bottom", size = 0.25 }
--- end)
-
-local config = {
-	adjust_window_size_when_changing_font_size = false,
-	color_scheme = "Dark Violet (base16)",
-	font = wezterm.font_with_fallback({
-		{ family = "FiraCode Nerd Font" },
-		{ family = "Fira Code" },
-		{ family = "Fira Code Two iScript" },
-		{ family = "Fira Code iCursive S12" },
-	}),
-	font_rules = {
-		{
-			italic = true,
-			intensity = "Normal",
-			font = wezterm.font_with_fallback({
-				{ family = "FiraCode Nerd Font", style = "Italic" },
-				{ family = "Fira Code Two iScript", style = "Italic" },
-				{ family = "Fira Code iCursive S12", style = "Italic" },
-			}),
-		},
-	},
-	font_size = 14.0,
-	scrollback_lines = 10000,
-
-	leader = { key = "Enter", mods = "CTRL", timeout_milliseconds = 1500 },
-
-	keys = {
-		{ key = "n", mods = "ALT", action = wezterm.action.ToggleFullScreen },
-
-		{
-			key = "j",
-			mods = "LEADER",
-			action = wezterm.action.ActivateKeyTable({ name = "scroll_line", one_shot = false }),
-		},
-
-		-- TAB CONTROLS (CLOSE)
-		-- initiate Tab movement
-		{
-			key = "t",
-			mods = "LEADER",
-			action = wezterm.action.ActivateKeyTable({ name = "tab_movement", one_shot = false }),
-		},
-
-		-- jump to tab
-		{ key = "1", mods = "LEADER", action = wezterm.action({ ActivateTab = 0 }) },
-		{ key = "2", mods = "LEADER", action = wezterm.action({ ActivateTab = 1 }) },
-		{ key = "3", mods = "LEADER", action = wezterm.action({ ActivateTab = 2 }) },
-		{ key = "4", mods = "LEADER", action = wezterm.action({ ActivateTab = 3 }) },
-		{ key = "5", mods = "LEADER", action = wezterm.action({ ActivateTab = 4 }) },
-		{ key = "6", mods = "LEADER", action = wezterm.action({ ActivateTab = 5 }) },
-		{ key = "7", mods = "LEADER", action = wezterm.action({ ActivateTab = 6 }) },
-		{ key = "8", mods = "LEADER", action = wezterm.action({ ActivateTab = 7 }) },
-		{ key = "9", mods = "LEADER", action = wezterm.action({ ActivateTab = 8 }) },
-
-		-- close tabs
-		{ key = "X", mods = "LEADER", action = wezterm.action.CloseCurrentTab({ confirm = true }) },
-
-		-- PANE CONTROLS (MAXIMIZE, NAVIGATION, RESIZE, SELECT, SPLIT, CLOSE)
-
-		-- initiate panes resize
-		{
-			key = "r",
-			mods = "LEADER",
-			action = wezterm.action.ActivateKeyTable({ name = "resize_pane", one_shot = false }),
-		},
-
-		-- jump to tab
-		{ key = "1", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 0 }) },
-		{ key = "2", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 1 }) },
-		{ key = "3", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 2 }) },
-		{ key = "4", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 3 }) },
-		{ key = "5", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 4 }) },
-		{ key = "6", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 5 }) },
-		{ key = "7", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 6 }) },
-		{ key = "8", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 7 }) },
-		{ key = "9", mods = "ALT", action = wezterm.action({ ActivatePaneByIndex = 8 }) },
-
-		-- navigate panes
-		{ key = "h", mods = "ALT", action = wezterm.action.ActivatePaneDirection("Left") },
-		{ key = "j", mods = "ALT", action = wezterm.action.ActivatePaneDirection("Down") },
-		{ key = "k", mods = "ALT", action = wezterm.action.ActivatePaneDirection("Up") },
-		{ key = "l", mods = "ALT", action = wezterm.action.ActivatePaneDirection("Right") },
-
-		-- select pane
-		{ key = "w", mods = "LEADER", action = wezterm.action.PaneSelect({ mode = "SwapWithActive" }) },
-		{ key = "w", mods = "ALT", action = wezterm.action.PaneSelect },
-
-		-- split panes
-		{ key = "|", mods = "LEADER", action = wezterm.action.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
-		{ key = "-", mods = "LEADER", action = wezterm.action.SplitVertical({ domain = "CurrentPaneDomain" }) },
-		{
-			key = "B",
-			mods = "LEADER",
-			action = wezterm.action.SplitPane({
-				direction = "Down",
-				size = { Percent = 50 },
-			}),
-		},
-		{
-			key = "b",
-			mods = "LEADER",
-			action = wezterm.action.SplitPane({
-				direction = "Down",
-				size = { Percent = 20 },
-			}),
-		},
-		{
-			key = "h",
-			mods = "LEADER",
-			action = wezterm.action.SplitPane({
-				direction = "Right",
-				size = { Percent = 50 },
-			}),
-		},
-		{
-			key = "t",
-			mods = "LEADER",
-			action = wezterm.action.SplitPane({
-				direction = "Right",
-				size = { Percent = 33 },
-			}),
-		},
-		{
-			key = "q",
-			mods = "LEADER",
-			action = wezterm.action.SplitPane({
-				direction = "Right",
-				size = { Percent = 25 },
-			}),
-		},
-
-		-- toggle maximize pane
-		{ key = "m", mods = "ALT", action = wezterm.action.TogglePaneZoomState },
-
-		-- close panes
-		{ key = "x", mods = "LEADER", action = wezterm.action.CloseCurrentPane({ confirm = true }) },
-	},
-
-	key_tables = {
-		resize_pane = {
-			{ key = "h", action = wezterm.action.AdjustPaneSize({ "Left", 1 }) },
-			{ key = "j", action = wezterm.action.AdjustPaneSize({ "Down", 1 }) },
-			{ key = "k", action = wezterm.action.AdjustPaneSize({ "Up", 1 }) },
-			{ key = "l", action = wezterm.action.AdjustPaneSize({ "Right", 1 }) },
-			{ key = "Escape", action = "PopKeyTable" },
-		},
-		scroll_line = {
-			{ key = "j", action = wezterm.action.ScrollByLine(1) },
-			{ key = "k", action = wezterm.action.ScrollByLine(-1) },
-			{ key = "Escape", action = "PopKeyTable" },
-		},
-		tab_movement = {
-			{ key = "h", action = wezterm.action({ ActivateTab = 0 }) },
-			{ key = "j", action = wezterm.action({ ActivateTabRelative = 1 }) },
-			{ key = "k", action = wezterm.action({ ActivateTabRelative = -1 }) },
-			{ key = "Escape", action = "PopKeyTable" },
-			{ key = "x", action = wezterm.action.CloseCurrentTab({ confirm = true }) },
-		},
-	},
-
-	tab_bar_at_bottom = true,
-	tab_max_width = 60,
-	--term = 'wezterm',
-	--use_fancy_tab_bar = false,
-	--  window_background_image = '$HOME/Personal Media/Images/desktop/raven_by_z__ed_ddmeskm-fullview.jpg',
-	window_background_opacity = 0.3,
-	window_frame = {
-		font_size = 16.0,
-	},
-	window_padding = {
-		left = 0,
-		right = 0,
-		top = 0,
-		bottom = 0,
-	},
-}
-
--- Use native fullscreen key on macOS; Linux stays with ALT-n ToggleFullScreen.
-if wezterm.target_triple:find("apple%-darwin") then
-	config.native_macos_fullscreen_mode = true
+-- The real config lives in a vault outside this repo, at a machine-specific
+-- path that is not published here. ~/.config/wezterm/vault-path.lua holds it
+-- and simply returns the absolute path:
+--   return "/path/to/vault/wezterm/wezterm.lua"
+local VAULT
+do
+  local ok, ret = pcall(dofile, HOME .. "/.config/wezterm/vault-path.lua")
+  if ok and type(ret) == "string" and ret ~= "" then
+    VAULT = ret
+  end
 end
 
-return config
+local function load_config(path)
+  local chunk, err = loadfile(path)
+  if not chunk then
+    return nil, err
+  end
+  local ok, cfg = pcall(chunk)
+  if not ok then
+    return nil, cfg
+  end
+  if type(cfg) ~= "table" then
+    return nil, "config did not return a table"
+  end
+  return cfg
+end
+
+local function refresh_cache()
+  if not VAULT then
+    return
+  end
+  local src = io.open(VAULT, "r")
+  if not src then
+    return
+  end
+  local data = src:read("*a")
+  src:close()
+  local dst = io.open(CACHE, "w")
+  if dst then
+    dst:write(data)
+    dst:close()
+  end
+end
+
+local cfg, err = nil, "no vault-path.lua"
+if VAULT then
+  cfg, err = load_config(VAULT)
+  if cfg then
+    refresh_cache()
+    return cfg
+  end
+end
+
+wezterm.log_error("wezterm: vault config unavailable (" .. tostring(err) .. "); using cache")
+
+cfg, err = load_config(CACHE)
+if cfg then
+  return cfg
+end
+
+wezterm.log_error("wezterm: cache unavailable (" .. tostring(err) .. "); using minimal fallback")
+
+return {
+  leader = { key = "Enter", mods = "CTRL", timeout_milliseconds = 1500 },
+  keys = {
+    { key = "Enter", mods = "ALT", action = wezterm.action.DisableDefaultAssignment },
+  },
+}

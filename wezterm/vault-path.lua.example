@@ -1,0 +1,8 @@
+-- Absolute path to the real WezTerm config, which lives outside this repo.
+--
+-- Copy this file to ~/.config/wezterm/vault-path.lua and edit the path.
+-- The file is untracked: the bootstrap reads it at startup, falls back to the
+-- cached copy when the volume is not mounted, and falls back to a minimal
+-- config when neither is available.
+
+return "/path/to/vault/Phoenix/wezterm/wezterm.lua"

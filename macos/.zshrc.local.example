@@ -8,3 +8,11 @@
 # Anthropic / Ollama credentials
 export ANTHROPIC_BASE_URL="https://ollama.com"
 export ANTHROPIC_API_KEY="YOUR_KEY_HERE"
+
+# Internal addressing used by the oMLX and vault aliases in .zshrc.
+# These are deliberately not published; set your real values here.
+export AOS_MB_HOST="your-model-host"      # ssh host serving oMLX
+export AOS_MB_IP="100.x.y.z"              # its tailnet address
+export AOS_L3_HOST="your-dev-host"        # ssh host for the dev server
+export KNOWHERE_ROOT="/path/to/vault"     # vault root
+export AOS_OMLX_KEY="$HOME/.config/aos/omlx.key"
